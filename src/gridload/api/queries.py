@@ -331,6 +331,8 @@ def last_load_run(cur: duckdb.DuckDBPyConnection) -> LoadRunInfo | None:
 
 MAX_RUN_ISSUES = 5
 MAX_ISSUE_MESSAGE = 200
+# SourceError messages start with the request URL: f"{url}: {error}" in
+# gridload.sources.smard. This removes that prefix; keep both in step.
 _URL = re.compile(r"https?://\S+?:\s+")
 
 
