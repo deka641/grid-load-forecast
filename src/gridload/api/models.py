@@ -103,9 +103,10 @@ DEGRADED_CHECKS = (
 
 SERVED_MODEL = (
     "Which values are the forecast of the day: lightgbm, or baseline_week when LightGBM was "
-    "not used because an input was missing at issue time that is never missing in its "
-    "training data (LightGBM would read it as zero load). The lightgbm values of the day "
-    "are then null. Null for baseline runs and runs stored before this was recorded"
+    "not used because an input other than lag_1d was missing at issue time (LightGBM has "
+    "learned missing values only for lag_1d and would read it as zero load). The lightgbm "
+    "values of the day are then null. Null for baseline runs and runs stored before this "
+    "was recorded"
 )
 
 

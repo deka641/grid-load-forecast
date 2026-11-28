@@ -59,6 +59,7 @@ describe('Degraded forecast notice', () => {
     // Stored before served_model was recorded: the values are LightGBM's as computed.
     expect(notice).toHaveTextContent("The values are LightGBM's output as computed.")
     expect(notice).toHaveTextContent('do not apply to it')
+    expect(notice).toHaveTextContent('may come out too low')
     expect(notice).not.toHaveAttribute('role', 'alert')
   })
 
@@ -94,6 +95,47 @@ describe('Degraded forecast notice', () => {
     const notice = (await screen.findByText(NOTICE)).closest('.notice')
     expect(notice).toHaveTextContent('LightGBM was not used for this day')
     expect(notice).not.toHaveTextContent('do not affect')
+  })
+
+  it('does not claim the baseline is shown when it has no values either', async () => {
+    const day = fx.forecast('2026-11-21', false)
+    for (const point of day.points) {
+      point.lightgbm = null
+      point.baseline_week = null
+    }
+    day.runs = {
+      lightgbm: run({
+        degraded: true,
+        degraded_checks: ['lag_7d', 'mean_168h'],
+        served_model: 'baseline_week',
+      }),
+    }
+    serve(day)
+    renderApp()
+    const notice = (await screen.findByText(NOTICE)).closest('.notice')
+    expect(notice).toHaveTextContent('The baseline has no values either')
+    expect(notice).toHaveTextContent('Use the SMARD forecast.')
+    expect(notice).not.toHaveTextContent('show the baseline instead')
+  })
+
+  it.each([
+    [
+      ['cutoff_hour_missing', 'lag_1d', 'coverage_168h'],
+      ['2.7 % to 3.7 %', 'Fewer than 90 %'],
+    ],
+    [['cutoff_hour_missing', 'x_new'], ['do not describe this forecast']],
+  ])('explains a kept LightGBM run with checks %j', async (checks, texts) => {
+    const day = fx.forecast('2026-11-21', false)
+    day.runs = {
+      lightgbm: run({ degraded: true, degraded_checks: checks, served_model: 'lightgbm' }),
+    }
+    serve(day)
+    renderApp()
+    const notice = (await screen.findByText(NOTICE)).closest('.notice')
+    for (const text of texts) {
+      expect(notice).toHaveTextContent(text)
+    }
+    expect(notice).not.toHaveTextContent('every input it reads was present')
   })
 
   it('quotes the replay when LightGBM handled the gap', async () => {
@@ -150,6 +192,9 @@ describe('Degraded forecast notice', () => {
       `over ${String(day.points.filter((p) => p.actual !== null).length)} of 24 hours`,
     )
     expect(screen.getByText('LightGBM model (not used for this day)')).toBeInTheDocument()
+    expect(
+      screen.getByRole('img', { name: /actual, baseline and SMARD forecast$/ }),
+    ).toBeInTheDocument()
   })
 
   it('still explains a degraded run without known checks', async () => {

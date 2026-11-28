@@ -244,66 +244,95 @@ function DegradedNotice({ forecast }: { forecast: ForecastDay }) {
           ))}
         </ul>
       )}
-      {consequence(run)}
+      {consequence(run, forecast.points)}
     </div>
   )
 }
 
+const REPLAY =
+  'indicative: one model trained before the window, 31 delivery days from 20 Oct to 19 Nov 2026'
+
 /** What the gaps mean for the values shown, by the model the run says it served. */
-function consequence(run: ForecastRunInfo) {
+function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
+  const checks = run.degraded_checks ?? []
   if (run.served_model === 'baseline_week') {
-    const weekIntact = !(run.degraded_checks ?? []).includes('lag_7d')
+    const notUsed =
+      'LightGBM was not used for this day: an input was missing that the model never lacks in ' +
+      'normal operation, and it would have read it as zero load. In a replay of a stall of 23 ' +
+      `hours before the cutoff (${REPLAY}), such forecasts were 3.5 GW per hour too low on average.`
+    if (!points.some((p) => p.baseline_week !== null)) {
+      return (
+        <p>
+          {notUsed} The baseline has no values either, because the load of seven days earlier is
+          missing too, so this day has no forecast of its own. Use the SMARD forecast.
+        </p>
+      )
+    }
+    const weekIntact = !checks.includes('lag_7d')
     return (
       <p>
-        LightGBM was not used for this day: some inputs were missing that it never lacked in
-        training, and it would have read them as zero load, which gives a forecast far too low. The
-        headline and the baseline line show the baseline instead, the load of the same hour seven
-        days earlier{weekIntact ? ', which the missing hours do not affect' : ''}. Read the backtest
-        MAPE of the baseline for it, not that of LightGBM.
-      </p>
-    )
-  }
-  const onlyLag1d = (run.degraded_checks ?? []).every(
-    (check) => check === 'cutoff_hour_missing' || check === 'lag_1d',
-  )
-  if (run.served_model === 'lightgbm' && onlyLag1d) {
-    return (
-      <p>
-        LightGBM is shown: it lacked the load of the previous day in training too and handles that
-        gap, but its error is larger than in the backtest, which assumes every hour up to the cutoff
-        was published on time. In a replay of outages of 1 to 6 hours before the cutoff over 31 days
-        (20 Oct to 19 Nov 2026), its MAPE was 2.7 % to 3.7 %, against 2.6 % with complete inputs and
-        3.8 % for the baseline. Compare it with the baseline and the SMARD forecast.
+        {notUsed} The headline and the baseline line show the baseline instead, the load of the same
+        hour seven days earlier
+        {weekIntact ? ', which the missing hours do not affect' : ', where it has a value'}. Read
+        the backtest MAPE of the baseline for it, not that of LightGBM.
       </p>
     )
   }
   if (run.served_model === 'lightgbm') {
+    const coverage = checks.includes('coverage_168h')
+    const rest = checks.filter((check) => check !== 'coverage_168h')
+    const coverageNote = coverage
+      ? ' Fewer than 90 % of the load values of the 168 hours before the cutoff were present.'
+      : ''
+    if (rest.length === 0 && coverage) {
+      return (
+        <p>
+          LightGBM is shown: every input it reads was present, but fewer than 90 % of the load
+          values of the 168 hours before the cutoff were. The backtest assumes complete inputs, so
+          its figures may understate the error. Compare it with the baseline and the SMARD forecast.
+        </p>
+      )
+    }
+    if (rest.length > 0 && rest.every((c) => c === 'cutoff_hour_missing' || c === 'lag_1d')) {
+      return (
+        <p>
+          LightGBM is shown: it has seen the load of the previous day missing in training, so it
+          does not read it as zero, but its error grows. In a replay of stalls of 1 to 6 hours
+          before the cutoff ({REPLAY}), its MAPE was 2.7 % to 3.7 %, against 2.6 % with complete
+          inputs and 3.8 % for the baseline; the backtest assumes every hour up to the cutoff was
+          published on time.{coverageNote} Compare it with the baseline and the SMARD forecast.
+        </p>
+      )
+    }
     return (
       <p>
-        LightGBM is shown: every input it reads was present. Its error may still be larger than in
-        the backtest, which assumes every hour up to the cutoff was published on time. Compare it
-        with the baseline and the SMARD forecast.
+        LightGBM is shown. The backtest figures assume complete inputs and do not describe this
+        forecast. Compare it with the baseline and the SMARD forecast.
       </p>
     )
   }
   return (
     <p>
       The values are LightGBM&apos;s output as computed. This forecast was stored before the
-      pipeline checked whether the model can handle the missing inputs; a missing lag or mean that
-      it never lacked in training is read as zero load, and the forecast comes out too low. The
-      backtest figures assume complete inputs and do not apply to it. Compare it with the baseline
-      and the SMARD forecast.
+      pipeline checked whether the model can handle the missing inputs; if a lag or mean other than
+      the load of the previous day was missing, the model read it as zero load and the forecast may
+      come out too low. The backtest figures assume complete inputs and do not apply to it. Compare
+      it with the baseline and the SMARD forecast.
     </p>
   )
 }
 
 function ForecastView({ forecast }: { forecast: ForecastDay }) {
   const { points } = forecast
+  const served = servedForecast(forecast.runs.lightgbm)
   const build = useCallback(
-    (palette: Palette, layout: ChartLayout) => forecastOption(points, palette, layout),
-    [points],
+    (palette: Palette, layout: ChartLayout) => forecastOption(points, palette, layout, served),
+    [points, served],
   )
-  const arrival = useCallback((palette: Palette) => peakArrival(points, palette), [points])
+  const arrival = useCallback(
+    (palette: Palette) => peakArrival(points, palette, served),
+    [points, served],
+  )
   const hours = points.length
   return (
     <>
@@ -311,10 +340,7 @@ function ForecastView({ forecast }: { forecast: ForecastDay }) {
       {/* The legend and, on clock-change days, the note on the dashed line head the chart. */}
       <div className="chart-head">
         <Legend
-          items={legendItems(
-            hasActuals(points),
-            points.some((p) => p.lightgbm !== null),
-          )}
+          items={legendItems(hasActuals(points), served === 'lightgbm')}
           label="Lines in the forecast chart"
         />
         {hours === 24 ? null : (
@@ -339,7 +365,7 @@ function ForecastView({ forecast }: { forecast: ForecastDay }) {
       <Chart
         build={build}
         arrival={arrival}
-        label={`Line chart of the grid load on ${dayShort(forecast.delivery_day)} in GW by local hour: actual, LightGBM model, baseline and SMARD forecast`}
+        label={`Line chart of the grid load on ${dayShort(forecast.delivery_day)} in GW by local hour: ${served === 'lightgbm' ? 'actual, LightGBM model, baseline and SMARD forecast' : 'actual, baseline and SMARD forecast'}`}
         className="chart-forecast"
         dataLabel="Hourly forecast table"
       >
