@@ -725,7 +725,71 @@ def test_status_with_empty_tables_and_a_running_load(
         "status": "running",
         "started_at": "2026-11-20T12:00:00+01:00",
         "finished_at": None,
+        "errors": 0,
+        "warnings": 0,
+        "issues": [],
     }
+
+
+def _log(
+    con: duckdb.DuckDBPyConnection, run_id: str, series: str | None, status: str, message: str
+) -> None:
+    con.execute(
+        "INSERT INTO load_log VALUES (?, ?, NULL, ?, 0, ?, ?)",
+        [run_id, series, status, message, datetime(2026, 11, 20, 11, tzinfo=UTC)],
+    )
+
+
+def test_status_reports_errors_and_warnings_of_the_last_run(
+    empty_wh: duckdb.DuckDBPyConnection, settings: Settings
+) -> None:
+    start = datetime(2026, 11, 20, 11, tzinfo=UTC)
+    empty_wh.execute(
+        "INSERT INTO load_runs VALUES ('old', 'incremental', ?, ?, 'partial')",
+        [start - timedelta(hours=1), start - timedelta(minutes=50)],
+    )
+    _log(empty_wh, "old", "load", "error", "not the last run")
+    empty_wh.execute(
+        "INSERT INTO load_runs VALUES ('r1', 'incremental', ?, ?, 'partial')",
+        [start, start + timedelta(minutes=5)],
+    )
+    note = "source gap: 96 quarter hours missing, first at 2026-11-20T23:00:00+00:00"
+    _log(empty_wh, "r1", "price_day_ahead", "warning", note)
+    for _ in range(6):
+        _log(empty_wh, "r1", "gen_solar", "warning", note)
+    _log(
+        empty_wh,
+        "r1",
+        "gen_wind_onshore",
+        "error",
+        "https://www.smard.de/app/chart_data/4067/DE/4067_DE_quarterhour_1.json: HTTP 404",
+    )
+    _log(empty_wh, "r1", None, "error", "step failed: forecast")
+    _log(empty_wh, "r1", "load", "loaded", "not an issue")
+    # Prices switched off: their rows leave the snapshot, errors of the run stay.
+    snapshot.publish(empty_wh, settings.serving_path, exclude_series=["price_day_ahead"])
+    run = get(make_client(settings), "/api/v1/status")["last_load_run"]
+    assert (run["status"], run["errors"], run["warnings"]) == ("partial", 2, 6)
+    assert run["issues"][:2] == [
+        {"level": "error", "series": "gen_wind_onshore", "message": "HTTP 404"},
+        {"level": "error", "series": None, "message": "step failed: forecast"},
+    ]
+    assert len(run["issues"]) == 5
+    assert run["issues"][2] == {"level": "warning", "series": "gen_solar", "message": note}
+
+
+def test_long_issue_messages_are_shortened(
+    empty_wh: duckdb.DuckDBPyConnection, settings: Settings
+) -> None:
+    start = datetime(2026, 11, 20, 11, tzinfo=UTC)
+    empty_wh.execute(
+        "INSERT INTO load_runs VALUES ('r1', 'incremental', ?, ?, 'partial')", [start, start]
+    )
+    _log(empty_wh, "r1", "load", "error", "x" * 500)
+    publish(empty_wh, settings)
+    issue = get(make_client(settings), "/api/v1/status")["last_load_run"]["issues"][0]
+    assert len(issue["message"]) == 200
+    assert issue["message"].endswith("...")
 
 
 def test_actuals_on_empty_snapshot(empty_wh: duckdb.DuckDBPyConnection, settings: Settings) -> None:

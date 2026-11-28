@@ -457,6 +457,11 @@
       },
       "LoadRunInfo": {
         "properties": {
+          "errors": {
+            "description": "Number of errors the run logged",
+            "title": "Errors",
+            "type": "integer"
+          },
           "finished_at": {
             "anyOf": [
               {
@@ -469,7 +474,16 @@
             ],
             "title": "Finished At"
           },
+          "issues": {
+            "description": "Up to five errors and warnings of the run, errors first, in the order they were logged. The counts in `errors` and `warnings` are the full numbers",
+            "items": {
+              "$ref": "#/components/schemas/RunIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
           "mode": {
+            "description": "`incremental` (the hourly run) or `backfill`",
             "title": "Mode",
             "type": "string"
           },
@@ -483,8 +497,14 @@
             "type": "string"
           },
           "status": {
+            "description": "Outcome of the run. `ok`: the data was loaded and every follow-up step succeeded; the run can still have warnings. `partial`: fresh data was published, but an error occurred that does not affect the newest data: a chunk of a week that ended more than seven days ago could not be loaded, values were withdrawn from a recent week of a series other than the grid load, or a follow-up step (forecast, backtest) failed; `errors` is then above zero. `failed`: recent data could not be loaded, recent grid load values were withdrawn, or the run stopped with an unexpected error. `aborted`: the run was interrupted and closed by the next run. `running`: the run has not finished yet",
             "title": "Status",
             "type": "string"
+          },
+          "warnings": {
+            "description": "Number of warnings the run logged",
+            "title": "Warnings",
+            "type": "integer"
           }
         },
         "required": [
@@ -492,7 +512,10 @@
           "mode",
           "status",
           "started_at",
-          "finished_at"
+          "finished_at",
+          "errors",
+          "warnings",
+          "issues"
         ],
         "title": "LoadRunInfo",
         "type": "object"
@@ -524,6 +547,43 @@
         ],
         "title": "Resolution",
         "type": "string"
+      },
+      "RunIssue": {
+        "properties": {
+          "level": {
+            "description": "`error`: something failed. `warning`: a known state of the source that the pipeline cannot change, such as quarter hours SMARD did not publish in a week that ended in the last seven days; a warning does not change the run status",
+            "enum": [
+              "error",
+              "warning"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "message": {
+            "description": "Short description, without source URLs",
+            "title": "Message",
+            "type": "string"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Series key the issue belongs to; null for an error of the run itself, such as a failed follow-up step",
+            "title": "Series"
+          }
+        },
+        "required": [
+          "level",
+          "series",
+          "message"
+        ],
+        "title": "RunIssue",
+        "type": "object"
       },
       "SeriesCatalog": {
         "properties": {

@@ -351,6 +351,9 @@ export function status(ageSeconds = 1920) {
       status: 'ok',
       started_at: isoLocal(NOW - 14 * 60_000),
       finished_at: isoLocal(NOW - 11 * 60_000),
+      errors: 0,
+      warnings: 0,
+      issues: [],
     },
     last_forecast: {
       model: 'lightgbm',

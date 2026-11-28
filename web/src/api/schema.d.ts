@@ -400,9 +400,22 @@ export interface components {
         };
         /** LoadRunInfo */
         LoadRunInfo: {
+            /**
+             * Errors
+             * @description Number of errors the run logged
+             */
+            errors: number;
             /** Finished At */
             finished_at: string | null;
-            /** Mode */
+            /**
+             * Issues
+             * @description Up to five errors and warnings of the run, errors first, in the order they were logged. The counts in `errors` and `warnings` are the full numbers
+             */
+            issues: components["schemas"]["RunIssue"][];
+            /**
+             * Mode
+             * @description `incremental` (the hourly run) or `backfill`
+             */
             mode: string;
             /** Run Id */
             run_id: string;
@@ -411,8 +424,16 @@ export interface components {
              * Format: date-time
              */
             started_at: string;
-            /** Status */
+            /**
+             * Status
+             * @description Outcome of the run. `ok`: the data was loaded and every follow-up step succeeded; the run can still have warnings. `partial`: fresh data was published, but an error occurred that does not affect the newest data: a chunk of a week that ended more than seven days ago could not be loaded, values were withdrawn from a recent week of a series other than the grid load, or a follow-up step (forecast, backtest) failed; `errors` is then above zero. `failed`: recent data could not be loaded, recent grid load values were withdrawn, or the run stopped with an unexpected error. `aborted`: the run was interrupted and closed by the next run. `running`: the run has not finished yet
+             */
             status: string;
+            /**
+             * Warnings
+             * @description Number of warnings the run logged
+             */
+            warnings: number;
         };
         /** Point */
         Point: {
@@ -430,6 +451,25 @@ export interface components {
          * @enum {string}
          */
         Resolution: "hour" | "quarterhour";
+        /** RunIssue */
+        RunIssue: {
+            /**
+             * Level
+             * @description `error`: something failed. `warning`: a known state of the source that the pipeline cannot change, such as quarter hours SMARD did not publish in a week that ended in the last seven days; a warning does not change the run status
+             * @enum {string}
+             */
+            level: "error" | "warning";
+            /**
+             * Message
+             * @description Short description, without source URLs
+             */
+            message: string;
+            /**
+             * Series
+             * @description Series key the issue belongs to; null for an error of the run itself, such as a failed follow-up step
+             */
+            series: string | null;
+        };
         /** SeriesCatalog */
         SeriesCatalog: {
             /** Series */

@@ -6,6 +6,7 @@ series keys are validated against the catalog before they get here.
 
 import json
 import math
+import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
@@ -21,6 +22,7 @@ from gridload.api.models import (
     LastForecast,
     LoadRunInfo,
     Resolution,
+    RunIssue,
     SeriesFreshness,
 )
 from gridload.series import Series
@@ -299,13 +301,44 @@ def last_load_run(cur: duckdb.DuckDBPyConnection) -> LoadRunInfo | None:
     if row is None:
         return None
     run_id, mode, status, started_at, finished_at = row
+    counts = cur.execute(
+        "SELECT count(*) FILTER (WHERE status = 'error'), "
+        "count(*) FILTER (WHERE status = 'warning') FROM load_log WHERE run_id = ?",
+        [run_id],
+    ).fetchone()
+    errors, warnings = (int(counts[0]), int(counts[1])) if counts else (0, 0)
+    issues = cur.execute(
+        "SELECT status, series_key, message FROM load_log "
+        "WHERE run_id = ? AND status IN ('error', 'warning') "
+        "ORDER BY status = 'warning', logged_at, series_key LIMIT ?",
+        [run_id, MAX_RUN_ISSUES],
+    ).fetchall()
     return LoadRunInfo(
         run_id=run_id,
         mode=mode,
         status=status,
         started_at=to_local(started_at),
         finished_at=None if finished_at is None else to_local(finished_at),
+        errors=errors,
+        warnings=warnings,
+        issues=[
+            RunIssue(level=level, series=series_key, message=_short_message(message))
+            for level, series_key, message in issues
+        ],
     )
+
+
+MAX_RUN_ISSUES = 5
+MAX_ISSUE_MESSAGE = 200
+_URL = re.compile(r"https?://\S+?:\s+")
+
+
+def _short_message(message: str | None) -> str:
+    """The log message without request URLs, at most ``MAX_ISSUE_MESSAGE`` characters."""
+    text = _URL.sub("", message or "").strip()
+    if len(text) > MAX_ISSUE_MESSAGE:
+        text = text[: MAX_ISSUE_MESSAGE - 3].rstrip() + "..."
+    return text or "no details logged"
 
 
 def last_forecast(cur: duckdb.DuckDBPyConnection) -> LastForecast | None:
