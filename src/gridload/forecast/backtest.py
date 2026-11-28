@@ -38,6 +38,19 @@ TRAINING_START = date(2015, 1, 15)
 MIN_TRAINING_DAYS = timedelta(days=28)
 # Shortest evaluation window a backtest run accepts, in days.
 MIN_BACKTEST_DAYS = 7
+# Longest one, about 100 years. The window is cut to the available history, which
+# starts in 2015, so a longer value would score the same days; the bound keeps the
+# date arithmetic on the window far inside the range of ``datetime.date``.
+MAX_BACKTEST_DAYS = 36_500
+
+
+def check_backtest_days(days: int) -> int:
+    """Return ``days`` if it is an accepted window length, else raise ValueError."""
+    if days < MIN_BACKTEST_DAYS:
+        raise ValueError(f"must be at least {MIN_BACKTEST_DAYS}, got {days}")
+    if days > MAX_BACKTEST_DAYS:
+        raise ValueError(f"must be at most {MAX_BACKTEST_DAYS}, got {days}")
+    return days
 
 
 @dataclass(frozen=True)

@@ -20,7 +20,7 @@ import duckdb
 
 from gridload import timezones as tz
 from gridload.forecast import report, service
-from gridload.forecast.backtest import MIN_BACKTEST_DAYS, run_backtest
+from gridload.forecast.backtest import check_backtest_days, run_backtest
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -37,9 +37,10 @@ def _days(value: str) -> int:
         number = int(value)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(f"expected a whole number, got {value!r}") from exc
-    if number < MIN_BACKTEST_DAYS:
-        raise argparse.ArgumentTypeError(f"must be at least {MIN_BACKTEST_DAYS}, got {number}")
-    return number
+    try:
+        return check_backtest_days(number)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
 def main(argv: list[str] | None = None, *, today: date | None = None) -> int:

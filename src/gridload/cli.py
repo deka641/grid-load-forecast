@@ -71,12 +71,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0 if heartbeat.check(settings.heartbeat_path) else 1
     # Imported here: the container health check runs the command above every
     # minute and needs neither the database nor the forecast stack.
+    from gridload.forecast.backtest import check_backtest_days  # noqa: PLC0415
     from gridload.pipeline import jobs  # noqa: PLC0415
 
     if args.command == "status":
         print(jobs.dumps(jobs.status(settings)))
         return 0
     if args.command == "backtest":
+        try:
+            check_backtest_days(args.days)
+        except ValueError as exc:
+            print(f"error: --days {exc}", file=sys.stderr)
+            return 2
         stored = jobs.backtest(settings, days=args.days)
         print(stored)
         return 0 if stored.startswith("backtest") else 1

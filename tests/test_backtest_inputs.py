@@ -10,7 +10,7 @@ import pytest
 
 from gridload.config import Settings
 from gridload.forecast import service
-from gridload.forecast.backtest import MIN_BACKTEST_DAYS
+from gridload.forecast.backtest import MAX_BACKTEST_DAYS, MIN_BACKTEST_DAYS
 from gridload.forecast.features import History
 from tests import synthetic
 
@@ -131,3 +131,19 @@ def test_backtest_script_rejects_short_window_before_writing(
     assert sorted(out.iterdir()) == sorted(p for p in existing if p.parent == out)
     for path, text in existing.items():
         assert path.read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize("days", [str(MAX_BACKTEST_DAYS + 1), str(10**9), "99999999999"])
+def test_backtest_script_rejects_long_window_before_writing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], days: str
+) -> None:
+    warehouse = _warehouse_file(tmp_path)
+    out = tmp_path / "reports"
+    rows = tmp_path / "rows.csv"
+    args = ["--warehouse", str(warehouse), "--out", str(out), "--rows", str(rows)]
+    with pytest.raises(SystemExit) as exc:
+        _script()([*args, "--days", days], today=date(2025, 6, 1))
+    assert exc.value.code == 2
+    assert f"must be at most {MAX_BACKTEST_DAYS}, got {days}" in capsys.readouterr().err
+    assert not out.exists()
+    assert not rows.exists()
