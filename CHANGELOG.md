@@ -13,12 +13,12 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 ### Changed
 
-- The degraded notice on the dashboard says what the missing inputs mean for the values shown: that the baseline is shown in place of LightGBM, or, when LightGBM handled the gap, how much its error grew in a replay of short stalls. The previous text only said the forecast may be less accurate than the backtest suggests.
+- The degraded notice on the dashboard says what the missing inputs mean for the values shown: that the baseline is shown in place of LightGBM, or, when LightGBM was kept with only the previous day's load missing, how much its error grew in a replay of short stalls (indicative figures, from one model trained before the replayed days). The previous text only said the forecast may be less accurate than the backtest suggests.
 - The forecast explanation states that the backtest assumes SMARD published every hour up to the cutoff on time.
 
 ### Fixed
 
-- When the load stalled for more than six hours before the cutoff, the late forecast read the missing lags and means as zero load and came out far too low: in a replay of a 23 hour stall over 31 days it was on average 3.5 GW too low and worse than the baseline on 28 of 31 days. In that case the pipeline now serves the baseline (same hour last week) instead, and the dashboard names it in the headline and the notice.
+- When the load stalled for more than six hours before the cutoff, or an input other than the previous day's load had a gap, including an isolated gap in older history, the forecast read the missing inputs as zero load and came out too low: in a replay of a 23 hour stall over 31 days (indicative, one model trained before the replayed days) it was on average 3.5 GW too low and worse than the baseline on 28 of 31 days. In that case the pipeline now serves the baseline (same hour last week) instead, and the dashboard names it in the headline, the chart and the notice.
 
 ## [0.1.3] - 2026-11-24
 
