@@ -101,8 +101,16 @@ export function forecastDays(): string[] {
   return days
 }
 
-/** `degradedChecks` marks the model run as issued with these failed input checks. */
-export function forecastDay(day: string, degradedChecks: string[] = []) {
+/**
+ * `degradedChecks` marks the model run as issued with these failed input checks;
+ * `servedModel` 'baseline_week' leaves out the LightGBM values, as the pipeline does when it
+ * serves the baseline in place of the model.
+ */
+export function forecastDay(
+  day: string,
+  degradedChecks: string[] = [],
+  servedModel: 'lightgbm' | 'baseline_week' = 'lightgbm',
+) {
   const hasActual = day <= TODAY
   return {
     delivery_day: day,
@@ -114,6 +122,7 @@ export function forecastDay(day: string, degradedChecks: string[] = []) {
         created_at: isoLocal(Date.parse(`${addDays(day, -1)}T11:04:00Z`)),
         degraded: degradedChecks.length > 0,
         degraded_checks: degradedChecks,
+        served_model: servedModel,
       },
       baseline_week: {
         run_id: `bl-${day}`,
@@ -121,6 +130,7 @@ export function forecastDay(day: string, degradedChecks: string[] = []) {
         created_at: isoLocal(Date.parse(`${addDays(day, -1)}T11:04:00Z`)),
         degraded: null,
         degraded_checks: null,
+        served_model: null,
       },
     },
     points: hoursOfDay(day).map((t) => {
@@ -129,7 +139,8 @@ export function forecastDay(day: string, degradedChecks: string[] = []) {
       const visible = hasActual && t + HOUR <= NOW
       return {
         ts: isoLocal(t),
-        lightgbm: Math.round(actual * (1 + noise(seed + 1) * 0.025)),
+        lightgbm:
+          servedModel === 'lightgbm' ? Math.round(actual * (1 + noise(seed + 1) * 0.025)) : null,
         baseline_week: Math.round(load(t - 7 * 24 * HOUR) * (1 + noise(seed + 2) * 0.02)),
         tso: Math.round(actual * (1 + noise(seed + 3) * 0.03)),
         actual: visible ? actual : null,

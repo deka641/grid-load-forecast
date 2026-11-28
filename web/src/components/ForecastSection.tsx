@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 
-import type { ForecastDay, ForecastPoint } from '../api/client'
+import type { ForecastDay, ForecastPoint, ForecastRunInfo } from '../api/client'
 import { useBacktest, useForecast, useForecastDays } from '../api/queries'
 import { Chart } from '../charts/LazyChart'
 import { FORECAST_SERIES, LINE_STYLES, forecastOption, peakArrival } from '../charts/options'
@@ -9,7 +9,7 @@ import type { Palette } from '../charts/palette'
 import { NOT_AVAILABLE, formatGW, formatPercent } from '../lib/format'
 import { MODELS, dayErrors, hasActuals, headlineParts } from '../lib/metrics'
 import { neighbours } from '../lib/days'
-import { missingInputs } from '../lib/degraded'
+import { missingInputs, servedForecast } from '../lib/degraded'
 import { addDays, dayShort, offsetLabel, wallClock } from '../lib/time'
 import { KeyFigures } from './KeyFigures'
 import { Legend } from './Legend'
@@ -27,7 +27,11 @@ function legendItems(withActual: boolean) {
 }
 
 function Headline({ forecast }: { forecast: ForecastDay }) {
-  const { lead, figure } = headlineParts(forecast.delivery_day, forecast.points)
+  const { lead, figure } = headlineParts(
+    forecast.delivery_day,
+    forecast.points,
+    servedForecast(forecast.runs.lightgbm),
+  )
   return (
     <p className="headline">
       {figure === null ? (
@@ -213,10 +217,13 @@ function ForecastTable({ forecast }: { forecast: ForecastDay }) {
   )
 }
 
-/** Shown only when the model run says so; null (not assessed) and false show nothing. */
+/**
+ * Shown only when the model run says so: degraded true, or the baseline served in place of
+ * LightGBM. A run that is not assessed (null) or complete (false) shows nothing.
+ */
 function DegradedNotice({ forecast }: { forecast: ForecastDay }) {
   const run = forecast.runs.lightgbm
-  if (run?.degraded !== true) {
+  if (run === undefined || (run.degraded !== true && run.served_model !== 'baseline_week')) {
     return null
   }
   const missing = missingInputs(run.degraded_checks)
@@ -235,10 +242,44 @@ function DegradedNotice({ forecast }: { forecast: ForecastDay }) {
           ))}
         </ul>
       )}
-      <p>
-        The forecast is shown as computed, but it may be less accurate than the backtest suggests.
-      </p>
+      {consequence(run)}
     </div>
+  )
+}
+
+/** What the gaps mean for the values shown, by the model the run says it served. */
+function consequence(run: ForecastRunInfo) {
+  if (run.served_model === 'baseline_week') {
+    const weekIntact = !(run.degraded_checks ?? []).includes('lag_7d')
+    return (
+      <p>
+        LightGBM was not used for this day: some inputs were missing that it never lacked in
+        training, and it would have read them as zero load, which gives a forecast far too low. The
+        headline and the baseline line show the baseline instead, the load of the same hour seven
+        days earlier{weekIntact ? ', which the missing hours do not affect' : ''}. Read the backtest
+        MAPE of the baseline for it, not that of LightGBM.
+      </p>
+    )
+  }
+  if (run.served_model === 'lightgbm') {
+    return (
+      <p>
+        LightGBM is shown: it lacked the load of the previous day in training too and handles that
+        gap, but its error is larger than in the backtest, which assumes every hour up to the cutoff
+        was published on time. In a replay of outages of 1 to 6 hours before the cutoff over 31 days
+        (20 Oct to 19 Nov 2026), its MAPE was 2.7 % to 3.7 %, against 2.6 % with complete inputs and
+        3.8 % for the baseline. Compare it with the baseline and the SMARD forecast.
+      </p>
+    )
+  }
+  return (
+    <p>
+      The values are LightGBM&apos;s output as computed. This forecast was stored before the
+      pipeline checked whether the model can handle the missing inputs; a missing lag or mean that
+      it never lacked in training is read as zero load, and the forecast comes out too low. The
+      backtest figures assume complete inputs and do not apply to it. Compare it with the baseline
+      and the SMARD forecast.
+    </p>
   )
 }
 

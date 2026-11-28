@@ -43,6 +43,18 @@ describe('dayErrors', () => {
     expect(hasActuals(points)).toBe(false)
     expect(hasActuals(forecast('2026-11-20').points)).toBe(true)
   })
+
+  it('scores the baseline and SMARD on a day without LightGBM values', () => {
+    const points = [
+      { ts: 'a', lightgbm: null, baseline_week: 90, tso: 100, actual: 100 },
+      { ts: 'b', lightgbm: null, baseline_week: 110, tso: null, actual: 100 },
+      { ts: 'c', lightgbm: null, baseline_week: null, tso: 100, actual: 100 },
+    ]
+    const errors = dayErrors(points)
+    expect(errors.lightgbm).toBeNull()
+    expect(errors.baseline_week).toEqual({ mape: expect.closeTo(10) as number, hours: 2 })
+    expect(errors.tso).toEqual({ mape: 0, hours: 1 })
+  })
 })
 
 describe('headline', () => {
@@ -79,6 +91,17 @@ describe('headline', () => {
   it('falls back when the model has no values', () => {
     const points = forecast('2026-11-20').points.map((p) => ({ ...p, lightgbm: null }))
     expect(headline('2026-11-20', points)).toBe('No model forecast for Friday 20 November')
+  })
+
+  it('names the baseline peak when the baseline is served', () => {
+    const points = forecast('2026-11-20').points.map((p, i) => ({
+      ...p,
+      lightgbm: null,
+      baseline_week: i === 18 ? 66_000 : 50_000,
+    }))
+    expect(headline('2026-11-20', points, 'baseline_week')).toBe(
+      'Baseline peak for Friday 20 November: 66.0 GW at 18:00',
+    )
   })
 })
 

@@ -1,3 +1,6 @@
+import type { ForecastRunInfo } from '../api/client'
+import type { ForecastKey } from './metrics'
+
 /**
  * Plain-language names of the failed input checks of a degraded forecast. The checks
  * and their meaning are listed in docs/reference/api.md under "Degraded forecasts".
@@ -58,4 +61,13 @@ export function missingInputs(checks: readonly string[] | null | undefined): str
     phrases.push(phrases.length === 0 ? 'some of its input data' : 'other input data')
   }
   return phrases
+}
+
+/**
+ * The forecast the model run serves: the baseline when the pipeline did not use LightGBM
+ * for the day (served_model baseline_week), otherwise LightGBM, also for runs stored before
+ * served_model was recorded.
+ */
+export function servedForecast(run: ForecastRunInfo | undefined): ForecastKey {
+  return run?.served_model === 'baseline_week' ? 'baseline_week' : 'lightgbm'
 }
