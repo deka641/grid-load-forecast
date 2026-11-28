@@ -1419,7 +1419,6 @@ tr.narrow-only {
 
 .held > .shared-failure {
   padding: 12px 16px;
-  background: var(--color-surface);
 }
 
 .held .skeleton-block {
@@ -1841,6 +1840,11 @@ tr.narrow-only {
 @media (max-width: 370px) {
   .skeleton-for-forecast .skeleton-legend {
     height: 102px;
+  }
+
+  /* The headline sentence takes two lines here. */
+  .skeleton-lead {
+    height: 2.4em;
   }
 
   .loading-forecast > .notice-loading,

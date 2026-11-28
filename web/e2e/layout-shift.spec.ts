@@ -111,9 +111,9 @@ async function loaded(page: Page, path: Path) {
 
 const SNAPSHOT_PATHS = ['/api/v1/forecasts', '/api/v1/backtest/metrics', '/api/v1/actuals']
 
-/** Sum of the recorded shifts, reported on the test. */
-async function totalShift(page: Page): Promise<{ total: number; recorded: Shift[] }> {
-  const recorded = await shifts(page)
+/** Sum of the shifts recorded after the first `from`, reported on the test. */
+async function totalShift(page: Page, from = 0): Promise<{ total: number; recorded: Shift[] }> {
+  const recorded = (await shifts(page)).slice(from)
   const total = recorded.reduce((sum, shift) => sum + shift.value, 0)
   test.info().annotations.push({
     type: 'layout shift',
@@ -123,7 +123,7 @@ async function totalShift(page: Page): Promise<{ total: number; recorded: Shift[
 }
 
 for (const scheme of ['light', 'dark'] as const) {
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 390, 320]) {
     for (const days of ['loaded', 'failing'] as const) {
       test(`keeps the layout in place when the data fails and Retry brings it, with the day list ${days}, in ${scheme} at ${String(width)} px`, async ({
         browser,
@@ -145,6 +145,9 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.getByText('Loading generation data')).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
         await settle(page)
+        // From here on: the loading page itself is covered by the loading tests below, and at
+        // 320 px the header moves once when the web fonts replace the fallback font.
+        const start = (await shifts(page)).length
         answer.release()
 
         // The client retries a 500 twice; then one notice reports every failed section.
@@ -159,7 +162,7 @@ for (const scheme of ['light', 'dark'] as const) {
         }
         await page.evaluate(() => document.fonts.ready)
         await settle(page)
-        expect((await totalShift(page)).total).toBeLessThan(LIMIT)
+        expect((await totalShift(page, start)).total).toBeLessThan(LIMIT)
 
         // Retry is answered well after the click, so the browser counts any shift it causes.
         failing.clear()
@@ -172,7 +175,7 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.locator('.chart-canvas canvas')).toHaveCount(4)
         await page.evaluate(() => document.fonts.ready)
         await settle(page)
-        const { total, recorded } = await totalShift(page)
+        const { total, recorded } = await totalShift(page, start)
         expect(total, JSON.stringify(recorded)).toBeLessThan(LIMIT)
         await context.close()
       })

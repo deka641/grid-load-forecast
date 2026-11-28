@@ -38,7 +38,7 @@ export function KeyFigures({ backtest }: { backtest: BacktestMetrics | null }) {
                 {m.short}
               </dt>
               <dd>
-                {pending ? ' ' : metric ? formatPercent(metric.mape) : NOT_AVAILABLE}
+                {pending ? '\u00a0' : metric ? formatPercent(metric.mape) : NOT_AVAILABLE}
                 <span
                   className="kf-bar"
                   aria-hidden="true"

@@ -90,15 +90,24 @@ describe('forecastOption', () => {
     const mark = option.series[0]?.markLine
     expect(mark?.data).toEqual([{ xAxis: '3' }])
     expect(mark?.label.formatter).toBe('UTC+2 | UTC+1')
-    // The only other line mark is the peak drop line, which has no label.
-    expect(option.series.slice(1).every((s) => s.markLine?.label.formatter === undefined)).toBe(
-      true,
-    )
+    // The only other line mark is the peak drop line: one series, one pair of coordinates.
+    const others = option.series.slice(1).filter((s) => s.markLine !== undefined)
+    expect(others).toHaveLength(1)
+    expect(others[0]?.markLine?.data).toHaveLength(1)
+    expect(others[0]?.markLine?.data[0]).toEqual([
+      { coord: expect.any(Array) as unknown },
+      { coord: expect.any(Array) as unknown },
+    ])
+    expect(others[0]?.markLine?.label.formatter).toBeUndefined()
   })
 
   it('marks no clock change on a normal day', () => {
     const option = built(forecastOption(forecast('2026-11-20').points, palette))
-    expect(option.series.every((s) => s.markLine?.label.formatter === undefined)).toBe(true)
+    const xAxisMark = (entry: unknown) =>
+      (Array.isArray(entry) ? entry : [entry]).some(
+        (point) => typeof point === 'object' && point !== null && 'xAxis' in point,
+      )
+    expect(option.series.every((s) => !(s.markLine?.data ?? []).some(xAxisMark))).toBe(true)
     expect(option.xAxis.axisLabel.formatter('2')).toBe('02:00')
   })
 
