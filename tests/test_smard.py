@@ -364,6 +364,14 @@ def test_production_client_sends_neutral_user_agent() -> None:
         client.close()
 
 
+def test_production_client_accepts_only_gzip() -> None:
+    client = SmardClient.create()
+    try:
+        assert client._client.headers["Accept-Encoding"] == "gzip"
+    finally:
+        client.close()
+
+
 def test_raw_chunk_keeps_payload_and_hash() -> None:
     fake = FakeSmard()
     raw = fake.client().chunk(LOAD, REGULAR)
