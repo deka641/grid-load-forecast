@@ -707,6 +707,22 @@ main {
   visibility: hidden;
 }
 
+/* Between tablet and wide screens the key figure panel is tighter, so it stays beside the
+   peak figure. */
+@media (min-width: 641px) and (max-width: 1180px) {
+  .forecast-hero {
+    column-gap: 32px;
+  }
+
+  .key-figures {
+    padding: 12px 14px;
+  }
+
+  .key-figure {
+    padding: 0 16px;
+  }
+}
+
 .forecast-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1786,11 +1802,11 @@ tr.narrow-only {
   }
 
   .loading-backtest {
-    min-height: 1860px;
+    min-height: 1820px;
   }
 
   .loading-context {
-    min-height: 1020px;
+    min-height: 920px;
   }
 }
 
