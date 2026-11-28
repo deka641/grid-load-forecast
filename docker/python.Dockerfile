@@ -30,9 +30,11 @@ ARG SUPERCRONIC_SHA256_arm64=4ae22576a78223d8ccdf5f3b3660a5cbb5288416bf0ca96afc4
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
          libgomp1=14.2.0-19 curl=8.14.1-2+deb13u7 ca-certificates=20250419+deb13u1 \
-    # Security fix newer than the base image (CVE-2026-85091), exempt from the wait period.
-    # Remove once the pinned base image digest includes the fix.
-    && apt-get install -y --no-install-recommends --only-upgrade zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
+    # Security fixes newer than the base image (zlib1g: CVE-2026-85091, libzstd1:
+    # CVE-2026-124851), exempt from the wait period. Remove each once the pinned base
+    # image digest includes its fix.
+    && apt-get install -y --no-install-recommends --only-upgrade \
+         zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 libzstd1=1.5.7+dfsg-1+deb13u1 \
     && case "${TARGETARCH}" in \
          amd64) sha="${SUPERCRONIC_SHA256_amd64}" ;; \
          arm64) sha="${SUPERCRONIC_SHA256_arm64}" ;; \
