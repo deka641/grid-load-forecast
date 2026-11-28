@@ -83,3 +83,15 @@ def train(matrix: np.ndarray, labels: np.ndarray) -> lgb.Booster:
 
 def predict(booster: lgb.Booster, matrix: np.ndarray) -> np.ndarray:
     return np.asarray(booster.predict(matrix), dtype=np.float64)
+
+
+def unseen_missing(training: np.ndarray, rows: np.ndarray) -> list[str]:
+    """Features missing in some of ``rows`` that are never missing in ``training``.
+
+    LightGBM learns where a missing value goes only for features that were missing in
+    some training rows. For any other feature it predicts as if the value were 0, which
+    for a load lag or mean is zero load, so the forecast comes out far too low.
+    """
+    seen = np.isnan(training).any(axis=0)
+    missing = np.isnan(rows).any(axis=0)
+    return [name for name, s, m in zip(FEATURES, seen, missing, strict=True) if m and not s]

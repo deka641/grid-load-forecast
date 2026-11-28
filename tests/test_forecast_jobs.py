@@ -219,14 +219,17 @@ def test_backtest_without_metrics_is_stored(tmp_path: Path) -> None:
 
 def test_forecast_with_no_baseline_values(tmp_path: Path) -> None:
     con = synthetic.warehouse(FIRST, date(2025, 3, 20))
-    # Data stops on 2025-03-01: the model still runs, the baseline has no values at all.
+    # Data stops on 2025-03-01: both runs are stored, so the day counts as issued, but
+    # neither has values. The baseline has no week-old hours, and LightGBM is not used
+    # because its lags and means are missing, which training never had.
     con.execute("DELETE FROM observations WHERE ts_utc >= ?", [tz.local_midnight(date(2025, 3, 1))])
     assert service.issue_forecast(con, date(2025, 3, 9)) is not None
     counts = con.execute(
         "SELECT r.model, count(f.run_id) FROM forecast_runs r LEFT JOIN forecasts f USING (run_id) "
         "GROUP BY 1 ORDER BY 1"
     ).fetchall()
-    assert counts == [("baseline_week", 0), ("lightgbm", 24)]
+    assert counts == [("baseline_week", 0), ("lightgbm", 0)]
+    assert service.due_delivery_day(con, datetime(2025, 3, 8, 12, 5, tzinfo=UTC)) is None
 
 
 def test_forecast_on_empty_history_is_skipped() -> None:

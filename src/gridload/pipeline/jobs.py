@@ -269,8 +269,12 @@ def _forecast_step(con: duckdb.DuckDBPyConnection, current: datetime) -> None:
         log.warning("forecast for %s skipped: not enough training history", day)
         return
     row = con.execute("SELECT details FROM forecast_runs WHERE run_id = ?", [run_id]).fetchone()
-    checks = json.loads(row[0])["degraded_checks"] if row else []
+    details = json.loads(row[0]) if row else {}
+    checks = details.get("degraded_checks", [])
     note = f" (degraded: {', '.join(checks)})" if checks else ""
+    fallback = details.get("fallback_features", [])
+    if fallback:
+        note += f"; LightGBM not used, baseline served (missing: {', '.join(fallback)})"
     log.info("forecast issued for delivery day %s%s", day, note)
 
 
