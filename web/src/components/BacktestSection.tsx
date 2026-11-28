@@ -1,12 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { BacktestMetrics } from '../api/client'
+import type { BacktestErrorDistribution, BacktestMetrics } from '../api/client'
 import { useBacktest } from '../api/queries'
 import { Chart } from '../charts/LazyChart'
 import { LINE_STYLES, hourLabel, mapeByHourOption } from '../charts/options'
 import type { Palette } from '../charts/palette'
 import { NOT_AVAILABLE, formatPercent } from '../lib/format'
-import { MODELS, findMetric, mapeByHour, methodSentence, tsoHoursSentence } from '../lib/metrics'
+import {
+  MODELS,
+  errorDistribution,
+  findMetric,
+  formatBias,
+  hasErrorDistribution,
+  mapeByHour,
+  methodSentence,
+  spreadCaveat,
+  spreadSentence,
+  tsoHoursSentence,
+} from '../lib/metrics'
 import { Legend } from './Legend'
 import { Loading, QueryProblem } from './Notice'
 import { NO_BACKTEST } from './messages'
@@ -180,6 +191,86 @@ function MetricsTable({ backtest }: { backtest: BacktestMetrics }) {
   )
 }
 
+const SPREAD_ROWS = [
+  { label: 'Bias (MW)', value: (e: BacktestErrorDistribution) => formatBias(e.bias_mwh) },
+  {
+    label: '95 % of hours within (GW)',
+    value: (e: BacktestErrorDistribution) => (e.p95_abs_error_mwh / 1000).toFixed(2),
+  },
+  {
+    label: 'Largest miss (GW)',
+    value: (e: BacktestErrorDistribution) => (e.max_abs_error_mwh / 1000).toFixed(2),
+  },
+  {
+    label: 'Hours more than 5 % off',
+    value: (e: BacktestErrorDistribution) => formatPercent(e.hours_above_5_percent),
+  },
+] as const
+
+/** How far and how often each forecast missed, one column per forecast. */
+function SpreadTable({ backtest }: { backtest: BacktestMetrics }) {
+  return (
+    <table className="spread">
+      <caption className="visually-hidden">
+        Error spread by forecast: bias in MW, 95th percentile and largest absolute error in GW, and
+        share of hours more than 5 % off
+      </caption>
+      <thead>
+        <tr>
+          <td />
+          {MODELS.map((m) => (
+            <th key={m.key} scope="col">
+              {/* The key stays beside the first line when a long name wraps. */}
+              <span className="spread-head">
+                <span className={`row-key stroke-${m.key}`} aria-hidden="true" />
+                <span>{m.short}</span>
+              </span>
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {SPREAD_ROWS.map((row) => (
+          <tr key={row.label}>
+            <th scope="row">{row.label}</th>
+            {MODELS.map((m) => {
+              const spread = errorDistribution(backtest, m.key)
+              return (
+                <td key={m.key} className={m.key === 'lightgbm' ? 'spread-model' : undefined}>
+                  {spread ? row.value(spread) : NOT_AVAILABLE}
+                </td>
+              )
+            })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+function ErrorSpread({ backtest }: { backtest: BacktestMetrics }) {
+  const sentence = spreadSentence(backtest)
+  return (
+    <>
+      <h3 className="subsection-title">How far the misses go</h3>
+      {hasErrorDistribution(backtest) ? (
+        <>
+          <SpreadTable backtest={backtest} />
+          {sentence === null ? null : <p className="prose">{sentence}</p>}
+          <p className="note">
+            Bias is the mean of forecast minus actual; positive means too high.{' '}
+            {spreadCaveat(backtest)}
+          </p>
+        </>
+      ) : (
+        <p className="note">
+          The stored backtest run predates the error spread; it appears with the next backtest run.
+        </p>
+      )}
+    </>
+  )
+}
+
 function HourTable({ backtest }: { backtest: BacktestMetrics }) {
   const rows = MODELS.map((m) => ({ ...m, values: mapeByHour(backtest, m.key) }))
   return (
@@ -230,6 +321,7 @@ function BacktestView({ backtest }: { backtest: BacktestMetrics }) {
         <div>
           <MetricsTable backtest={backtest} />
           {tsoSentence === null ? null : <p className="note">{tsoSentence}</p>}
+          <ErrorSpread backtest={backtest} />
           <p className="note">
             The SMARD forecast is scored on its values as published today. Its publication time is
             not known, so it may include revisions made after 12:00 on the day before. The

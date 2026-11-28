@@ -183,6 +183,13 @@ for (const scheme of ['light', 'dark'] as const) {
       const table = page.locator('.table-scroll')
       const fits = await table.evaluate((el) => el.scrollWidth <= el.clientWidth)
       expect(fits).toBe(true)
+      // So does the error spread, with a value in every cell.
+      const spread = page.getByRole('table', { name: /^Error spread by forecast/ })
+      const spreadFits = await spread.evaluate(
+        (el) => el.getBoundingClientRect().width <= (el.parentElement?.clientWidth ?? 0),
+      )
+      expect(spreadFits).toBe(true)
+      await expect(spread.getByRole('row', { name: /^95 % of hours within/ })).toContainText('3.38')
 
       await expectNoSeriousAxe(page)
 

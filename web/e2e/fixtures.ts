@@ -294,6 +294,21 @@ export function backtest() {
       baseline_week: modelMetrics(5.87, 3205, (h) => 0.9 + 0.2 * Math.sin(h / 3.8), 8_736, 8_712),
       tso: modelMetrics(2.78, 1496, morning, 8_712),
     },
+    error_distribution: {
+      lightgbm: spread(28.4, 3381.6, 9874.2, 14.62, 8_736),
+      baseline_week: spread(-12.3, 8120.5, 27401.9, 46.88, 8_736),
+      tso: spread(184.9, 3952.7, 10239.6, 19.81, 8_712),
+    },
+  }
+}
+
+function spread(bias: number, p95: number, max: number, share: number, n: number) {
+  return {
+    bias_mwh: bias,
+    p95_abs_error_mwh: p95,
+    max_abs_error_mwh: max,
+    hours_above_5_percent: share,
+    n,
   }
 }
 

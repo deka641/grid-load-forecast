@@ -1,5 +1,6 @@
 import type {
   Actuals,
+  BacktestErrorDistribution,
   BacktestMetrics,
   ForecastDay,
   ForecastPoint,
@@ -141,5 +142,45 @@ export function backtest(): BacktestMetrics {
     last_day: '2026-11-15',
     config: { retrain_every: 7, feature_cutoff_hours_before_origin: 2, days: 365 },
     metrics: { lightgbm: scopes(2.4), baseline_week: scopes(5.9) },
+  }
+}
+
+/** The values of reports/backtest.json for 2025-11-20 to 2026-11-19. */
+export function errorDistribution(): Record<
+  'lightgbm' | 'baseline_week' | 'tso',
+  BacktestErrorDistribution
+> {
+  return {
+    lightgbm: {
+      bias_mwh: 34.8,
+      p95_abs_error_mwh: 4134.0,
+      max_abs_error_mwh: 11309.7,
+      hours_above_5_percent: 18.29,
+      n: 8760,
+    },
+    baseline_week: {
+      bias_mwh: 2.6,
+      p95_abs_error_mwh: 7530.8,
+      max_abs_error_mwh: 30293.0,
+      hours_above_5_percent: 40.21,
+      n: 8760,
+    },
+    tso: {
+      bias_mwh: 201.4,
+      p95_abs_error_mwh: 5530.9,
+      max_abs_error_mwh: 11261.4,
+      hours_above_5_percent: 29.67,
+      n: 8760,
+    },
+  }
+}
+
+/** The fixture backtest over one year, with the error distribution of the report. */
+export function backtestWithSpread(): BacktestMetrics {
+  return {
+    ...backtest(),
+    first_day: '2025-11-20',
+    last_day: '2026-11-19',
+    error_distribution: errorDistribution(),
   }
 }

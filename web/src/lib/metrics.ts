@@ -1,4 +1,9 @@
-import type { BacktestMetric, BacktestMetrics, ForecastPoint } from '../api/client'
+import type {
+  BacktestErrorDistribution,
+  BacktestMetric,
+  BacktestMetrics,
+  ForecastPoint,
+} from '../api/client'
 import { formatGW, formatPercent } from './format'
 import { dayLong, dayPlain, hourLabels } from './time'
 
@@ -149,5 +154,80 @@ export function tsoHoursSentence(backtest: BacktestMetrics): string | null {
     `On the ${model.n.toLocaleString('en-GB')} hours that also have a SMARD forecast: ` +
     `LightGBM ${formatPercent(model.mape)}, baseline ${formatPercent(baseline.mape)}, ` +
     `SMARD forecast ${formatPercent(tso.mape)}.`
+  )
+}
+
+/** The stored error distribution of one forecast; undefined if the run has none for it. */
+export function errorDistribution(
+  backtest: BacktestMetrics,
+  model: ForecastKey,
+): BacktestErrorDistribution | undefined {
+  return backtest.error_distribution?.[model]
+}
+
+/** False for a run stored before the error distribution was recorded. */
+export function hasErrorDistribution(backtest: BacktestMetrics): boolean {
+  return backtest.error_distribution !== null && backtest.error_distribution !== undefined
+}
+
+/** A mean signed error in whole MW (MWh per hour) with its sign, e.g. "+35"; zero has none. */
+export function formatBias(mwh: number): string {
+  const mw = Math.round(mwh)
+  if (mw === 0) {
+    return '0'
+  }
+  return `${mw > 0 ? '+' : '-'}${Math.abs(mw).toLocaleString('en-GB')}`
+}
+
+/** Number of delivery days in the backtest window, both ends included. */
+export function backtestDays(backtest: BacktestMetrics): number {
+  const span = Date.parse(backtest.last_day) - Date.parse(backtest.first_day)
+  return Math.round(span / 86_400_000) + 1
+}
+
+/** The model's lean in words, weighed against its mean absolute error when known. */
+function biasClause(bias: number, mae: number | undefined): string {
+  const mw = Math.round(bias)
+  if (mw === 0) {
+    return 'On average it ran neither high nor low.'
+  }
+  const lean = `On average it ran ${Math.abs(mw).toLocaleString('en-GB')} MW too ${mw > 0 ? 'high' : 'low'}`
+  if (mae === undefined || mae <= 0) {
+    return `${lean}.`
+  }
+  const typical = `a typical miss of ${formatGW(mae, 2)}`
+  return Math.abs(bias) < 0.1 * mae
+    ? `${lean}, too little to correct for against ${typical}.`
+    : `${lean}, a lean worth correcting for against ${typical}.`
+}
+
+/**
+ * The model's error spread in words: the margin to allow around it, its largest miss and its
+ * lean; null without a stored distribution for the model.
+ */
+export function spreadSentence(backtest: BacktestMetrics): string | null {
+  const spread = errorDistribution(backtest, 'lightgbm')
+  if (!spread) {
+    return null
+  }
+  const mae = findMetric(backtest, 'lightgbm', 'overall', 'all')?.mae
+  return (
+    `In 19 hours out of 20 the LightGBM model was within ${formatGW(spread.p95_abs_error_mwh, 2)} of ` +
+    'the actual load, so allow about that margin either way when you use it as a reference. ' +
+    `Its largest miss was ${formatGW(spread.max_abs_error_mwh, 2)}. ` +
+    biasClause(spread.bias_mwh, mae)
+  )
+}
+
+/** The limit of the figures: one backtest window, not a promise for the next one. */
+export function spreadCaveat(backtest: BacktestMetrics): string {
+  const days = backtestDays(backtest)
+  const span =
+    days === 365 || days === 366
+      ? 'one backtest year'
+      : `${days.toLocaleString('en-GB')} backtest ${days === 1 ? 'day' : 'days'}`
+  return (
+    `These figures cover ${span}. The model has no weather input, so a cold spell, a heat ` +
+    'wave or a holiday pattern not seen in that time can bring larger misses.'
   )
 }

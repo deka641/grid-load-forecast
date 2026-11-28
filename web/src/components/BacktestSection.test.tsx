@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 import type { BacktestMetrics } from '../api/client'
@@ -196,5 +196,71 @@ describe('Backtest reading', () => {
     expect(
       await screen.findByText(/about the same as the SMARD forecast \(2\.00 GW\)/),
     ).toBeInTheDocument()
+  })
+})
+
+describe('Backtest error spread', () => {
+  it('shows bias, 95th percentile, largest miss and share above 5 % per forecast', async () => {
+    serve(undefined, fx.backtestWithSpread())
+    renderApp()
+    const table = await screen.findByRole('table', { name: /^Error spread by forecast/ })
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['LightGBM', 'Baseline', 'SMARD forecast'])
+    const cells = (label: string) =>
+      within(within(table).getByRole('row', { name: new RegExp(`^${label}`) }))
+        .getAllByRole('cell')
+        .map((c) => c.textContent)
+    expect(cells('Bias \\(MW\\)')).toEqual(['+35', '+3', '+201'])
+    expect(cells('95 % of hours within')).toEqual(['4.13', '7.53', '5.53'])
+    expect(cells('Largest miss')).toEqual(['11.31', '30.29', '11.26'])
+    expect(cells('Hours more than 5 % off')).toEqual(['18.3 %', '40.2 %', '29.7 %'])
+    expect(
+      screen.getByText(/^In 19 hours out of 20 the LightGBM model was within 4\.13 GW/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/These figures cover one backtest year\./)).toBeInTheDocument()
+    // The main table keeps its own name.
+    expect(screen.getByRole('table', { name: /^Backtest errors/ })).toBeInTheDocument()
+  })
+
+  it('marks a forecast without a distribution as not available', async () => {
+    const data = fx.backtestWithSpread()
+    const { lightgbm, baseline_week } = fx.errorDistribution()
+    serve(undefined, { ...data, error_distribution: { lightgbm, baseline_week } })
+    renderApp()
+    const table = await screen.findByRole('table', { name: /^Error spread by forecast/ })
+    const bias = within(table).getByRole('row', { name: /^Bias/ })
+    expect(
+      within(bias)
+        .getAllByRole('cell')
+        .map((c) => c.textContent),
+    ).toEqual(['+35', '+3', 'n/a'])
+  })
+
+  it.each([
+    ['missing', fx.backtest()],
+    ['null', { ...fx.backtest(), error_distribution: null }],
+  ])('says the spread follows with the next run when the field is %s', async (_, body) => {
+    serve(undefined, body)
+    renderApp()
+    expect(
+      await screen.findByText(
+        'The stored backtest run predates the error spread; it appears with the next backtest run.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: /^Error spread/ })).toBeNull()
+    expect(screen.queryByText(/^In 19 hours out of 20/)).toBeNull()
+  })
+
+  it('shows the table without the reading when only the references have one', async () => {
+    serve(undefined, {
+      ...fx.backtestWithSpread(),
+      error_distribution: { tso: fx.errorDistribution().tso },
+    })
+    renderApp()
+    await screen.findByRole('table', { name: /^Error spread by forecast/ })
+    expect(screen.queryByText(/^In 19 hours out of 20/)).toBeNull()
   })
 })
