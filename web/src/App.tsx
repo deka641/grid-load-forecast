@@ -73,9 +73,9 @@ export function Dashboard() {
     content = <FirstStart />
   } else {
     content = (
-      <SharedFailureContext value={shared?.reason ?? null}>
-        {/* One notice for a failure behind several sections, instead of one per section. */}
-        {shared ? <ErrorNotice message={shared.message} onRetry={shared.retry} /> : null}
+      // One notice for a failure behind several sections, instead of one per section. The
+      // first section it covers shows it in the place of its content.
+      <SharedFailureContext value={shared}>
         <ForecastSection />
         <BacktestSection />
         <ContextSection

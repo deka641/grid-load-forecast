@@ -109,6 +109,77 @@ async function loaded(page: Page, path: Path) {
   await expect(page.locator('.chart-canvas canvas')).toHaveCount(4)
 }
 
+const SNAPSHOT_PATHS = ['/api/v1/forecasts', '/api/v1/backtest/metrics', '/api/v1/actuals']
+
+/** Sum of the recorded shifts, reported on the test. */
+async function totalShift(page: Page): Promise<{ total: number; recorded: Shift[] }> {
+  const recorded = await shifts(page)
+  const total = recorded.reduce((sum, shift) => sum + shift.value, 0)
+  test.info().annotations.push({
+    type: 'layout shift',
+    description: `${total.toFixed(4)} ${JSON.stringify(recorded)}`,
+  })
+  return { total, recorded }
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [1440, 390]) {
+    for (const days of ['loaded', 'failing'] as const) {
+      test(`keeps the layout in place when the data fails and Retry brings it, with the day list ${days}, in ${scheme} at ${String(width)} px`, async ({
+        browser,
+      }) => {
+        const context = await browser.newContext({
+          colorScheme: scheme,
+          viewport: { width, height: 900 },
+          deviceScaleFactor: width < 600 ? 2 : 1,
+          timezoneId: 'Europe/Berlin',
+        })
+        const page = await context.newPage()
+        const failing = new Set(
+          days === 'failing' ? [...SNAPSHOT_PATHS, '/api/v1/forecasts/days'] : SNAPSHOT_PATHS,
+        )
+        let answer = hold()
+        await recordShifts(page)
+        await mockFixtureApi(page, { failing, dataHold: answer.promise })
+        await page.goto(`http://127.0.0.1:${String(PORT)}/`)
+        await expect(page.getByText('Loading generation data')).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+        await settle(page)
+        answer.release()
+
+        // The client retries a 500 twice; then one notice reports every failed section.
+        const alert = page.getByRole('alert')
+        await expect(alert).toHaveCount(1, { timeout: 20_000 })
+        await expect(page.locator('.shared-failure')).toHaveCount(3)
+        if (days === 'failing') {
+          await expect(alert).toContainText('the list of forecast days')
+          await expect(
+            page.getByText('The list of forecast days could not be loaded; see the notice above.'),
+          ).toBeVisible()
+        }
+        await page.evaluate(() => document.fonts.ready)
+        await settle(page)
+        expect((await totalShift(page)).total).toBeLessThan(LIMIT)
+
+        // Retry is answered well after the click, so the browser counts any shift it causes.
+        failing.clear()
+        answer = hold()
+        await mockFixtureApi(page, { dataHold: answer.promise })
+        await alert.getByRole('button', { name: 'Retry' }).click()
+        await page.waitForTimeout(800)
+        answer.release()
+        await expect(page.locator('.headline')).toBeVisible()
+        await expect(page.locator('.chart-canvas canvas')).toHaveCount(4)
+        await page.evaluate(() => document.fonts.ready)
+        await settle(page)
+        const { total, recorded } = await totalShift(page)
+        expect(total, JSON.stringify(recorded)).toBeLessThan(LIMIT)
+        await context.close()
+      })
+    }
+  }
+}
+
 for (const scheme of ['light', 'dark'] as const) {
   for (const width of [1440, 1024, 390]) {
     for (const { path, timing } of CASES) {

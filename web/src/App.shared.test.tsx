@@ -70,6 +70,33 @@ describe('Sections behind one shared error notice', () => {
     expect(sectionOf(/^Context:/)).not.toHaveTextContent('Hourly electricity generation')
   })
 
+  it('shows the notice in the place of the first section it covers, not above the page', async () => {
+    mockFetch(routes({ '/api/v1/forecasts': fail, '/api/v1/backtest/metrics': fail }))
+    renderApp()
+    const alert = await screen.findByRole('alert', {}, { timeout: 5000 })
+    // In the forecast section, in the slot of its headline, above the line that points to it.
+    const forecast = sectionOf('Day-ahead forecast')
+    expect(forecast).toContainElement(alert)
+    expect(alert.closest('.held-hero')).not.toBeNull()
+    expect(forecast.querySelector('.shared-failure')).toHaveTextContent(
+      'Could not load the forecast; see the notice above.',
+    )
+    expect(sectionOf('How accurate is it?').querySelector('.shared-failure')).not.toBeNull()
+  })
+
+  it('lets the backtest section show the notice when the forecast loads', async () => {
+    mockFetch(routes({ '/api/v1/backtest/metrics': fail, '/api/v1/actuals': fail }))
+    renderApp()
+    const alert = await screen.findByRole('alert', {}, { timeout: 5000 })
+    expect(alert).toHaveTextContent('Could not load the backtest and the generation data')
+    expect(sectionOf('How accurate is it?')).toContainElement(alert)
+    expect(sectionOf('How accurate is it?').querySelector('.shared-failure')).toBeNull()
+    expect(sectionOf(/^Context:/).querySelector('.shared-failure')).toHaveTextContent(
+      'Could not load the generation data; see the notice above.',
+    )
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1)
+  })
+
   it('keeps the context description when only other sections fail', async () => {
     mockFetch(routes({ '/api/v1/forecasts': fail, '/api/v1/backtest/metrics': fail }))
     renderApp()

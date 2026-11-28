@@ -56,6 +56,13 @@
   /* Glow around the model line in the charts: none in light. A plain rgba value, since the
      charts read it as a colour string. */
   --chart-glow: transparent;
+  /* Two soft pools of the line colours behind the page, and the light that the model colour
+     casts into the top of the forecast frame (none in light). */
+  --backdrop-model: color-mix(in srgb, var(--color-model) 9%, transparent);
+  --backdrop-tso: color-mix(in srgb, var(--color-tso) 5%, transparent);
+  --frame-glow: inset 0 0 0 transparent;
+  /* The track of the key figure bars: as long as the largest error. */
+  --kf-track: 72px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -87,6 +94,11 @@
     --shadow-1: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 8px 24px rgb(0 0 0 / 0.35);
     --hero-glow: color-mix(in srgb, var(--color-model) 10%, transparent);
     --chart-glow: rgba(110, 164, 242, 0.55);
+    /* Hard coal as a warm grey, set apart from the cool grey of other conventional. */
+    --gen-hard-coal: #9a9488;
+    --backdrop-model: color-mix(in srgb, var(--color-model) 14%, transparent);
+    --backdrop-tso: color-mix(in srgb, var(--color-tso) 7%, transparent);
+    --frame-glow: inset 0 60px 80px -60px color-mix(in srgb, var(--color-model) 14%, transparent);
   }
 }
 
@@ -116,6 +128,10 @@
   --shadow-1: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 8px 24px rgb(0 0 0 / 0.35);
   --hero-glow: color-mix(in srgb, var(--color-model) 10%, transparent);
   --chart-glow: rgba(110, 164, 242, 0.55);
+  --gen-hard-coal: #9a9488;
+  --backdrop-model: color-mix(in srgb, var(--color-model) 14%, transparent);
+  --backdrop-tso: color-mix(in srgb, var(--color-tso) 7%, transparent);
+  --frame-glow: inset 0 60px 80px -60px color-mix(in srgb, var(--color-model) 14%, transparent);
 }
 
 *,
@@ -131,7 +147,10 @@ html {
 
 body {
   margin: 0;
-  background: var(--color-bg);
+  background:
+    radial-gradient(1100px 520px at 78% -8%, var(--backdrop-model), transparent 70%),
+    radial-gradient(900px 600px at -10% 35%, var(--backdrop-tso), transparent 70%), var(--color-bg);
+  background-repeat: no-repeat;
   color: var(--color-ink);
   font-family: var(--font-body);
   font-size: var(--text-md);
@@ -418,11 +437,44 @@ main {
   z-index: 1;
 }
 
-/* Sections are separated by a heavy rule, like panels on a control board. */
+/* Sections are separated by a heavy rule, like panels on a control board. The rule is drawn
+   over a transparent border of the same width, so it can draw in without moving anything. */
 .section {
+  position: relative;
   margin-top: 40px;
   padding-top: 14px;
-  border-top: 2px solid var(--color-ink);
+  border-top: 2px solid transparent;
+  view-timeline: --section block;
+}
+
+.section::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--color-ink);
+  transform-origin: left;
+}
+
+/* Where scroll-driven animation exists, each rule draws in from the left over the first
+   300 px of scrolling after its section comes into view; a section already in view keeps its
+   full rule. Without that support, or with reduced motion, the rule is simply there. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .section::before {
+      animation: rule-in linear both;
+      animation-timeline: --section;
+      animation-range: entry 0 entry 300px;
+    }
+  }
+}
+
+@keyframes rule-in {
+  from {
+    transform: scaleX(0);
+  }
 }
 
 .section-title {
@@ -553,10 +605,30 @@ main {
   display: block;
   margin-top: 2px;
   font-size: clamp(44px, 5.2vw, 88px);
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.02em;
-  word-spacing: 0.02em;
+  letter-spacing: -0.03em;
+  word-spacing: -0.04em;
   color: var(--color-model);
+}
+
+/* The unit and "at" set back: smaller, lighter and a step towards the muted text colour. */
+.hf-unit,
+.hf-at {
+  font-size: 0.5em;
+  font-weight: 600;
+  letter-spacing: 0;
+  word-spacing: 0;
+  color: color-mix(in srgb, var(--color-model) 70%, var(--color-muted));
+}
+
+/* The key figures as a small raised panel beside the peak. */
+.key-figures {
+  padding: 14px 18px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-2);
+  box-shadow: var(--shadow-1);
 }
 
 .key-figures-label {
@@ -603,6 +675,32 @@ main {
 
 .key-lightgbm dd {
   color: var(--color-model);
+}
+
+/* Filled to the share of the largest error, over a track as long as that error. */
+.kf-bar {
+  display: block;
+  width: var(--kf-track);
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--kf-color, var(--color-ink)) calc(var(--share, 0) * 100%),
+    var(--color-rule) 0
+  );
+}
+
+.key-lightgbm .kf-bar {
+  --kf-color: var(--color-model);
+}
+
+.key-baseline_week .kf-bar {
+  --kf-color: var(--color-baseline);
+}
+
+.key-tso .kf-bar {
+  --kf-color: var(--color-tso);
 }
 
 .key-figures-pending {
@@ -698,6 +796,19 @@ main {
 .button:hover:not(:disabled),
 .day-select select:hover {
   border-color: var(--color-ink);
+  background-color: var(--color-surface-2);
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.button,
+.day-select select {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    transform 80ms ease;
 }
 
 .button:disabled {
@@ -707,8 +818,28 @@ main {
 }
 
 .day-select select {
-  padding-right: 10px;
+  appearance: none;
+  padding-right: 34px;
   font-variant-numeric: tabular-nums;
+}
+
+/* The day list draws its own chevron in the text colour, in both themes. */
+.day-select {
+  position: relative;
+}
+
+.day-select::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  right: 12px;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  background: var(--color-ink);
+  mask: url('/chevron-down.svg') center / contain no-repeat;
+  pointer-events: none;
 }
 
 /* Legends: line samples carry the dash pattern, so colour is never the only cue. */
@@ -886,6 +1017,7 @@ main {
 .chart-forecast {
   box-shadow:
     inset 0 3px 0 var(--color-model),
+    var(--frame-glow),
     var(--shadow-1);
 }
 
@@ -915,6 +1047,7 @@ main {
 .chart-forecast:has(> .chart-data-toggle)::before {
   box-shadow:
     inset 0 3px 0 var(--color-model),
+    var(--frame-glow),
     var(--shadow-1);
 }
 
@@ -932,12 +1065,6 @@ main {
    the border, and on phones the row of the toggle above it. */
 .chart:has(> .chart-canvas[aria-busy='true']) > .chart-canvas {
   margin-block: -1px;
-}
-
-@media (max-width: 640px) {
-  .chart:has(> .chart-canvas[aria-busy='true']) {
-    margin-top: calc(10px + 44px + 10px);
-  }
 }
 
 /* Room on the right of the line above a chart, where its toggle sits. */
@@ -1258,6 +1385,53 @@ tr.narrow-only {
   margin: 0;
 }
 
+/* A failed section keeps the frames and the height it had while loading, without the quiet
+   blocks inside, and its message floats where the loading notice was, until Retry brings
+   the data. The forecast hero slot keeps its height through an invisible copy. */
+.held > .notice-error,
+.held > .shared-failure {
+  position: absolute;
+  z-index: 1;
+  top: 96px;
+  left: 24px;
+  max-width: calc(100% - 48px);
+  margin: 0;
+}
+
+.held > .shared-failure {
+  padding: 12px 16px;
+  background: var(--color-surface);
+}
+
+.held .skeleton-block {
+  animation: none;
+}
+
+.held .skeleton-block:not(.skeleton-chart) {
+  visibility: hidden;
+}
+
+.held-hero {
+  display: grid;
+}
+
+.held-hero > * {
+  grid-area: 1 / 1;
+  align-self: start;
+}
+
+.held-hero > .skeleton-hero {
+  visibility: hidden;
+}
+
+.held-hero > .notice {
+  margin-top: 8px;
+}
+
+.forecast-controls.held {
+  min-height: var(--control);
+}
+
 /* Floors just below the usual height of each section's content while it loads. The
    forecast blocks have the size of the final content, so that section needs no floor. */
 .loading-backtest {
@@ -1529,10 +1703,13 @@ tr.narrow-only {
 
   .key-figures {
     width: 100%;
+    padding: 12px 14px;
+    --kf-track: 100%;
   }
 
   .key-figure {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     padding: 0 12px;
   }
 
@@ -1557,10 +1734,15 @@ tr.narrow-only {
     height: 280px;
   }
 
-  /* Below the toggle row: margin, toggle and gap. */
   .skeleton-chart-forecast {
     height: 300px;
-    margin-top: calc(10px + 44px + 10px);
+  }
+
+  /* 24 px inside the top of the chart frame: below the margin and the legend. */
+  .loading-forecast > .notice-loading,
+  .held.loading-forecast > .notice-error,
+  .held.loading-forecast > .shared-failure {
+    top: calc(16px + 48px + 10px + 24px);
   }
 
   /* The legend wraps to two rows and the line under the chart to two lines. */
@@ -1608,10 +1790,63 @@ tr.narrow-only {
   }
 }
 
-/* On the narrowest screens the forecast legend takes three rows. */
-@media (max-width: 420px) {
+/* On narrower screens the forecast legend takes more rows. */
+@media (max-width: 500px) {
+  .skeleton-for-forecast .skeleton-legend {
+    height: 54px;
+  }
+
+  .loading-forecast > .notice-loading,
+  .held.loading-forecast > .notice-error,
+  .held.loading-forecast > .shared-failure {
+    top: calc(16px + 54px + 10px + 24px);
+  }
+}
+
+@media (max-width: 410px) {
   .skeleton-for-forecast .skeleton-legend {
     height: 75px;
+  }
+
+  .loading-forecast > .notice-loading,
+  .held.loading-forecast > .notice-error,
+  .held.loading-forecast > .shared-failure {
+    top: calc(16px + 75px + 10px + 24px);
+  }
+}
+
+@media (max-width: 370px) {
+  .skeleton-for-forecast .skeleton-legend {
+    height: 102px;
+  }
+
+  .loading-forecast > .notice-loading,
+  .held.loading-forecast > .notice-error,
+  .held.loading-forecast > .shared-failure {
+    top: calc(16px + 102px + 10px + 24px);
+  }
+}
+
+/* On the narrowest screens the data time keeps one line, and the theme control goes below it.
+   A long key figure name may take two lines; the values below stay on one line. */
+@media (max-width: 360px) {
+  .key-figure {
+    display: flex;
+    flex-direction: column;
+    padding: 0 8px;
+  }
+
+  .key-figure dt {
+    flex: 1;
+    white-space: normal;
+  }
+
+  .site-meta {
+    flex-wrap: wrap;
+  }
+
+  .freshness:not(.freshness-stale) {
+    white-space: nowrap;
   }
 }
 
@@ -1798,17 +2033,33 @@ tr.narrow-only {
   cursor: pointer;
 }
 
-/* On phones the toggle takes its own row above the frame, with a full touch target. */
+/* On phones the toggle keeps a full touch target, which reaches up over the last line above
+   the frame; its label sits on that line, which ends short of it. The room is kept while the
+   chart code loads too, so the lines do not wrap differently once the toggle appears. */
 @media (max-width: 640px) {
   .chart-data-toggle {
     min-height: 44px;
-    margin: 0 0 10px;
+    margin: -54px 0 10px;
+    padding-top: 23px;
   }
 
   .chart-head:has(+ .chart > .chart-data-toggle),
   .legend:has(+ .chart > .chart-data-toggle),
-  .subsection-title:has(+ .chart > .chart-data-toggle) {
+  .chart-head:has(+ .chart),
+  .legend:has(+ .chart) {
     padding-right: 0;
+  }
+
+  .legend:has(+ .chart)::after,
+  .chart-head:has(+ .chart) > .legend:last-child::after {
+    content: '';
+    flex: 0 0 84px;
+  }
+
+  .chart-head:has(+ .chart) > .clock-change,
+  .subsection-title:has(+ .chart > .chart-data-toggle),
+  .subsection-title:has(+ .chart) {
+    padding-right: 104px;
   }
 }
 

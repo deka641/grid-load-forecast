@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 import { NO_DATA } from './components/messages'
-import { mockFetch, renderApp } from './test/api'
+import { mockFetch, renderApp, wholeText } from './test/api'
 import type { Handler } from './test/api'
 import * as fx from './test/fixtures'
 
@@ -91,7 +91,7 @@ describe('Page layout', () => {
   it('names the section in one h2 and sets the peak apart from the sentence', async () => {
     mockFetch(routes())
     const { container } = renderApp()
-    const figure = await screen.findByText('62.7 GW at 23:00')
+    const figure = await screen.findByText(wholeText('62.7 GW at 23:00'))
     expect(figure).toHaveClass('headline-figure')
     expect(figure.closest('p')).toHaveTextContent(
       'Forecast peak for Saturday 21 November: 62.7 GW at 23:00',

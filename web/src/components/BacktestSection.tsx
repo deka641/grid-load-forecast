@@ -311,41 +311,41 @@ function BacktestView({ backtest }: { backtest: BacktestMetrics }) {
   const tsoSentence = tsoHoursSentence(backtest)
   const reading = readingSentence(backtest)
   return (
-    <>
-      <p className="prose">
-        {methodSentence(backtest)} Errors are measured against the actual grid load
-        {hours === undefined ? '' : ` over ${hours.toLocaleString('en-GB')} hours`}.
-      </p>
-      {reading === null ? null : <p className="prose">{reading}</p>}
-      <div className="backtest-grid">
-        <div>
-          <MetricsTable backtest={backtest} />
-          {tsoSentence === null ? null : <p className="note">{tsoSentence}</p>}
-          <ErrorSpread backtest={backtest} />
-          <p className="note">
-            The SMARD forecast is scored on its values as published today. Its publication time is
-            not known, so it may include revisions made after 12:00 on the day before. The
-            model&apos;s inputs are the load values as stored today, including later corrections it
-            would not have had at the cutoff, which can favour the model.
-          </p>
-        </div>
-        <div className="backtest-hours">
-          <h3 className="subsection-title">MAPE by hour of day</h3>
-          <Legend items={LEGEND} label="Lines in the hourly error chart" />
-          <Chart
-            build={build}
-            label="Line chart of the mean absolute percentage error by local hour of the day for the LightGBM model, the baseline and the SMARD forecast"
-            className="chart-small"
-            dataLabel="MAPE by hour table"
-          >
-            <HourTable backtest={backtest} />
-          </Chart>
-          <p className="note">
-            SMARD forecast values per hour are computed on the hours where SMARD publishes a value.
-          </p>
-        </div>
+    // The introduction heads the left column, so the hourly chart starts beside it on wide
+    // screens instead of below it.
+    <div className="backtest-grid">
+      <div>
+        <p className="prose">
+          {methodSentence(backtest)} Errors are measured against the actual grid load
+          {hours === undefined ? '' : ` over ${hours.toLocaleString('en-GB')} hours`}.
+        </p>
+        {reading === null ? null : <p className="prose">{reading}</p>}
+        <MetricsTable backtest={backtest} />
+        {tsoSentence === null ? null : <p className="note">{tsoSentence}</p>}
+        <ErrorSpread backtest={backtest} />
+        <p className="note">
+          The SMARD forecast is scored on its values as published today. Its publication time is not
+          known, so it may include revisions made after 12:00 on the day before. The model&apos;s
+          inputs are the load values as stored today, including later corrections it would not have
+          had at the cutoff, which can favour the model.
+        </p>
       </div>
-    </>
+      <div className="backtest-hours">
+        <h3 className="subsection-title">MAPE by hour of day</h3>
+        <Legend items={LEGEND} label="Lines in the hourly error chart" />
+        <Chart
+          build={build}
+          label="Line chart of the mean absolute percentage error by local hour of the day for the LightGBM model, the baseline and the SMARD forecast"
+          className="chart-small"
+          dataLabel="MAPE by hour table"
+        >
+          <HourTable backtest={backtest} />
+        </Chart>
+        <p className="note">
+          SMARD forecast values per hour are computed on the hours where SMARD publishes a value.
+        </p>
+      </div>
+    </div>
   )
 }
 
@@ -361,6 +361,7 @@ export function BacktestSection() {
         error={backtest.error}
         notFound={NO_BACKTEST}
         onRetry={() => void backtest.refetch()}
+        reserve="backtest"
       />
     )
   } else {

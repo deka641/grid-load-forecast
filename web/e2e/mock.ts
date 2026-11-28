@@ -15,6 +15,8 @@ export interface FixtureOptions {
   backtestHold?: Promise<unknown>
   /** The backtest request answers 500. */
   backtestFails?: boolean
+  /** Paths that answer 500, read on every request, so a test can heal them later. */
+  failing?: Set<string>
   /** Sets the model forecast of one hour of a day, in MWh. */
   peak?: { day: string; index: number; value: number }
 }
@@ -29,6 +31,9 @@ export async function mockFixtureApi(page: Page, options: FixtureOptions = {}) {
       await options.statusHold
     } else if (url.pathname !== '/api/v1/series') {
       await options.dataHold
+    }
+    if (options.failing?.has(url.pathname)) {
+      return json({ detail: 'the snapshot could not be read' }, 500)
     }
     switch (url.pathname) {
       case '/api/v1/status':

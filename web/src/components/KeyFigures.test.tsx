@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
-import { mockFetch, renderApp } from '../test/api'
+import { mockFetch, renderApp, wholeText } from '../test/api'
 import type { Handler } from '../test/api'
 import * as fx from '../test/fixtures'
 
@@ -30,7 +30,7 @@ describe('Key figures next to the forecast peak', () => {
   it('holds their place without values while the backtest loads', async () => {
     serve(() => new Promise<never>(() => undefined))
     const { container } = renderApp()
-    await screen.findByText('62.7 GW at 23:00')
+    await screen.findByText(wholeText('62.7 GW at 23:00'))
     const band = container.querySelector('.key-figures')
     expect(band).toHaveClass('key-figures-pending')
     expect(band).toHaveAttribute('aria-hidden', 'true')

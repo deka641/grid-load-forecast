@@ -1,5 +1,7 @@
 import { isApiError, isNoData } from '../api/client'
-import { useSharedReason } from '../api/failures'
+import type { ReactNode } from 'react'
+
+import { useSharedNotice } from '../api/failures'
 import { KeyFigures } from './KeyFigures'
 import { NO_DATA, describeError } from './messages'
 
@@ -25,6 +27,20 @@ export function HeroSkeleton() {
         </span>
       </p>
       <KeyFigures backtest={null} />
+    </div>
+  )
+}
+
+/**
+ * The hero slot of a forecast that could not be loaded: an invisible copy of the hero holds
+ * its height, so the controls and the chart frame below stay where they were while loading,
+ * and the shared notice, if any, takes the place of the headline.
+ */
+export function HeldHero({ children }: { children?: ReactNode }) {
+  return (
+    <div className="held-hero">
+      <HeroSkeleton />
+      {children}
     </div>
   )
 }
@@ -56,10 +72,10 @@ function Skeleton({ reserve }: { reserve: Reserve }) {
       ) : null}
       {reserve === 'backtest' ? (
         <>
-          <Block kind="line" />
-          <Block kind="line skeleton-line-short" />
           <span className="skeleton-grid">
             <span className="skeleton-column">
+              <Block kind="line" />
+              <Block kind="line skeleton-line-short" />
               <Block kind="table" />
               <Block kind="spread" />
             </span>
@@ -151,23 +167,34 @@ export function ErrorNotice({ message, onRetry }: { message: string; onRetry: ()
   )
 }
 
+/** The shared notice of a failure behind several sections. */
+export function SharedNotice() {
+  const shared = useSharedNotice()
+  return shared ? <ErrorNotice message={shared.message} onRetry={shared.retry} /> : null
+}
+
 /**
  * Shared handling of a failed query: the first-start 503 and the given 404 text are data
  * states. A failure that the page already reports once for several sections shows one quiet
- * line that points to that notice, so the section does not end at its title.
+ * line that points to that notice, so the section does not end at its title; the section
+ * that hosts the notice shows the notice itself.
+ * With `reserve`, a failure keeps the frames and the height the section had while it loaded,
+ * with the message over them, so nothing below moves when the failure replaces Loading.
  */
 export function QueryProblem({
   what,
   error,
   notFound,
   onRetry,
+  reserve,
 }: {
   what: string
   error: unknown
   notFound?: string
   onRetry: () => void
+  reserve?: Reserve
 }) {
-  const shared = useSharedReason()
+  const shared = useSharedNotice()
   if (isNoData(error)) {
     return <Info>{NO_DATA}</Info>
   }
@@ -175,8 +202,25 @@ export function QueryProblem({
     return <Info>{notFound}</Info>
   }
   const reason = describeError(error)
-  if (reason === shared) {
-    return <p className="note shared-failure">Could not load {what}; see the notice above.</p>
+  let problem
+  if (shared !== null && reason === shared.reason) {
+    problem =
+      // The forecast section shows the notice in the place of its headline, above this line.
+      shared.host === reserve && reserve !== 'forecast' ? (
+        <ErrorNotice message={shared.message} onRetry={shared.retry} />
+      ) : (
+        <p className="note shared-failure">Could not load {what}; see the notice above.</p>
+      )
+  } else {
+    problem = <ErrorNotice message={`Could not load ${what}: ${reason}.`} onRetry={onRetry} />
   }
-  return <ErrorNotice message={`Could not load ${what}: ${reason}.`} onRetry={onRetry} />
+  if (reserve === undefined) {
+    return problem
+  }
+  return (
+    <div className={`loading-${reserve} held`}>
+      {problem}
+      <Skeleton reserve={reserve} />
+    </div>
+  )
 }

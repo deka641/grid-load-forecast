@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react'
+
 import type { BacktestMetrics } from '../api/client'
 import { NOT_AVAILABLE, formatPercent } from '../lib/format'
 import { MODELS, findMetric } from '../lib/metrics'
@@ -7,11 +9,18 @@ import { MODELS, findMetric } from '../lib/metrics'
  * the peak can be read against how accurate the model has been. No hour count: the SMARD
  * forecast is scored only on the hours SMARD published, so the values have different bases;
  * the backtest section below names them.
+ * Under each value a bar in the colour of its line, as long as the value relative to the
+ * largest of the three, so the smallest error stands out at a glance. It repeats the value,
+ * so screen readers skip it.
  */
 export function KeyFigures({ backtest }: { backtest: BacktestMetrics | null }) {
   // While the backtest loads, an invisible copy holds the place of the band, so the chart
   // does not move down when the values arrive.
   const pending = backtest === null
+  const metrics = MODELS.map((m) =>
+    backtest ? findMetric(backtest, m.key, 'overall', 'all') : undefined,
+  )
+  const largest = Math.max(0, ...metrics.map((metric) => metric?.mape ?? 0))
   return (
     <div
       className={pending ? 'key-figures key-figures-pending' : 'key-figures'}
@@ -19,15 +28,23 @@ export function KeyFigures({ backtest }: { backtest: BacktestMetrics | null }) {
     >
       <p className="key-figures-label">Backtest MAPE</p>
       <dl>
-        {MODELS.map((m) => {
-          const metric = backtest ? findMetric(backtest, m.key, 'overall', 'all') : undefined
+        {MODELS.map((m, i) => {
+          const metric = metrics[i]
+          const share = metric && largest > 0 ? metric.mape / largest : 0
           return (
             <div key={m.key} className={`key-figure key-${m.key}`}>
               <dt>
                 <span className={`row-key stroke-${m.key}`} aria-hidden="true" />
                 {m.short}
               </dt>
-              <dd>{pending ? '\u00a0' : metric ? formatPercent(metric.mape) : NOT_AVAILABLE}</dd>
+              <dd>
+                {pending ? ' ' : metric ? formatPercent(metric.mape) : NOT_AVAILABLE}
+                <span
+                  className="kf-bar"
+                  aria-hidden="true"
+                  style={{ '--share': share.toFixed(3) } as CSSProperties}
+                />
+              </dd>
             </div>
           )
         })}
