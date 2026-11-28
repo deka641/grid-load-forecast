@@ -771,11 +771,37 @@ def test_status_reports_errors_and_warnings_of_the_last_run(
     run = get(make_client(settings), "/api/v1/status")["last_load_run"]
     assert (run["status"], run["errors"], run["warnings"]) == ("partial", 2, 6)
     assert run["issues"][:2] == [
-        {"level": "error", "series": "gen_wind_onshore", "message": "HTTP 404"},
         {"level": "error", "series": None, "message": "step failed: forecast"},
+        {"level": "error", "series": "gen_wind_onshore", "message": "HTTP 404"},
     ]
     assert len(run["issues"]) == 5
     assert run["issues"][2] == {"level": "warning", "series": "gen_solar", "message": note}
+
+
+def test_errors_of_the_run_itself_are_listed_first(
+    empty_wh: duckdb.DuckDBPyConnection, settings: Settings
+) -> None:
+    start = datetime(2026, 11, 20, 11, tzinfo=UTC)
+    empty_wh.execute(
+        "INSERT INTO load_runs VALUES ('r1', 'incremental', ?, ?, 'partial')", [start, start]
+    )
+    for _ in range(6):
+        _log(empty_wh, "r1", "gen_solar", "error", "empty response body")
+    # Logged last, as a failed step is, but still among the five listed issues.
+    empty_wh.execute(
+        "INSERT INTO load_log VALUES ('r1', NULL, NULL, 'error', 0, 'step failed: forecast', ?)",
+        [start + timedelta(minutes=5)],
+    )
+    publish(empty_wh, settings)
+    run = get(make_client(settings), "/api/v1/status")["last_load_run"]
+    assert run["errors"] == 7
+    assert len(run["issues"]) == 5
+    assert run["issues"][0] == {
+        "level": "error",
+        "series": None,
+        "message": "step failed: forecast",
+    }
+    assert all(i["series"] == "gen_solar" for i in run["issues"][1:])
 
 
 def test_long_issue_messages_are_shortened(

@@ -310,7 +310,8 @@ def last_load_run(cur: duckdb.DuckDBPyConnection) -> LoadRunInfo | None:
     issues = cur.execute(
         "SELECT status, series_key, message FROM load_log "
         "WHERE run_id = ? AND status IN ('error', 'warning') "
-        "ORDER BY status = 'warning', logged_at, series_key LIMIT ?",
+        # Errors of the run itself (no series) first, so many chunk errors cannot hide them.
+        "ORDER BY status = 'warning', series_key IS NOT NULL, logged_at, series_key LIMIT ?",
         [run_id, MAX_RUN_ISSUES],
     ).fetchall()
     return LoadRunInfo(
