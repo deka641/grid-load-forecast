@@ -1,5 +1,5 @@
 import type { Status } from '../api/client'
-import { describeRun } from '../lib/format'
+import { describeRun, describeRunIssues } from '../lib/format'
 import { dateTimeBerlin } from '../lib/time'
 
 export const SOURCE_URL = 'https://github.com/deka641/grid-load-forecast'
@@ -11,9 +11,12 @@ function PipelineRun({ status }: { status: Status }) {
   }
   const when = run.finished_at ?? run.started_at
   const verb = run.finished_at ? 'finished' : 'started'
+  const labels = Object.fromEntries(status.series.map((s) => [s.key, s.label]))
+  const issues = describeRunIssues(run, labels, (iso) => dateTimeBerlin(iso))
   return (
     <li>
       Last pipeline run: {describeRun(run.status, run.mode)}, {verb} {dateTimeBerlin(when)}
+      {issues ? ` (${issues})` : null}
     </li>
   )
 }
