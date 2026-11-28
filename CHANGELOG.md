@@ -8,7 +8,7 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 ### Added
 
-- The dashboard section on accuracy shows how far the misses go for the model, the baseline and the SMARD forecast: the bias, the error that 19 hours out of 20 stay within, the largest miss and the share of hours more than 5 % off. A short reading says what margin to allow when the forecast is used as a reference, and that the figures cover one backtest period. A backtest stored before this version shows no spread until the next backtest run.
+- The dashboard section on accuracy shows how far the misses go for the model, the baseline and the SMARD forecast: the bias, the error that 19 hours out of 20 stay within, the largest miss and the share of hours more than 5 % off. A short reading says what margin to allow when the forecast is used as a reference, and that the figures cover one backtest period. A backtest stored before this version is recomputed by the first pipeline run after the update, so the spread appears without waiting for the weekly refresh.
 - `GET /api/v1/backtest/metrics` returns the same figures per model in the new field `error_distribution`, computed like the error distribution of the backtest report. It is `null` for a backtest stored before this version.
 
 ### Changed

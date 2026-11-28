@@ -59,7 +59,7 @@ docker compose exec pipeline gridload backtest --days 365
 
 The command needs the warehouse exclusively; if the hourly run is active, wait until it has finished.
 
-A run stored before schema version 2 has no error distribution, and the dashboard says so until the next backtest. The pipeline refreshes the backtest when the stored one is older than seven days; this command fills the distribution at once.
+A run stored before schema version 2 has no error distribution. The pipeline treats such a run as due and recomputes the backtest with its first run after the update (at most one attempt a day, like the weekly refresh); until then the dashboard says that the spread follows with the next backtest. This command fills the distribution at once.
 
 ## Undo schema version 2
 

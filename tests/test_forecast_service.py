@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import cast
 
 import duckdb
@@ -168,6 +168,34 @@ def test_backtest_without_smard_hours_stores_no_smard_distribution() -> None:
         r[0] for r in con.execute("SELECT model FROM backtest_errors ORDER BY model").fetchall()
     ]
     assert models == ["baseline_week", "lightgbm"]
+
+
+def test_backtest_without_error_distribution_is_stale() -> None:
+    # A run stored before schema version 2 is replaced by the next run, however young.
+    wh = duckdb.connect()
+    migrate(wh)
+    now = datetime(2026, 11, 28, tzinfo=UTC)
+
+    def add(run_id: str, created_at: datetime, *, errors: bool) -> None:
+        wh.execute(
+            "INSERT INTO backtest_runs VALUES (?, ?, ?, ?, '{}')",
+            [run_id, created_at, date(2025, 11, 20), date(2026, 11, 19)],
+        )
+        wh.execute(
+            "INSERT INTO backtest_metrics VALUES (?, 'lightgbm', 'overall', 'all', 1, 1, 1)",
+            [run_id],
+        )
+        if errors:
+            wh.execute(
+                "INSERT INTO backtest_errors VALUES (?, 'lightgbm', 1, 2, 3, 4, 1)", [run_id]
+            )
+
+    add("with", now - timedelta(days=2), errors=True)
+    assert not service.backtest_is_stale(wh, now)
+    add("without", now - timedelta(days=1), errors=False)
+    assert service.backtest_is_stale(wh, now)
+    add("newest", now, errors=True)
+    assert not service.backtest_is_stale(wh, now)
 
 
 def test_backtest_storage_rolls_back(con: duckdb.DuckDBPyConnection) -> None:

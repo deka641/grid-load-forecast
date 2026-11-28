@@ -201,12 +201,18 @@ def training_start(load: History) -> date:
 
 
 def backtest_is_stale(con: duckdb.DuckDBPyConnection, now: datetime) -> bool:
-    """True if there is no backtest with metrics younger than ``BACKTEST_MAX_AGE``."""
+    """True if there is no backtest with metrics younger than ``BACKTEST_MAX_AGE``, or if
+    the newest one has no error distribution (stored before schema version 2)."""
     row = con.execute(
-        "SELECT max(created_at) FROM backtest_runs r "
-        "WHERE EXISTS (SELECT 1 FROM backtest_metrics m WHERE m.run_id = r.run_id)"
+        "SELECT r.created_at, EXISTS (SELECT 1 FROM backtest_errors e WHERE e.run_id = r.run_id) "
+        "FROM backtest_runs r "
+        "WHERE EXISTS (SELECT 1 FROM backtest_metrics m WHERE m.run_id = r.run_id) "
+        "ORDER BY r.created_at DESC, r.run_id DESC LIMIT 1"
     ).fetchone()
-    return row is None or row[0] is None or now - row[0] > BACKTEST_MAX_AGE
+    if row is None:
+        return True
+    created_at, has_errors = row
+    return not has_errors or now - created_at > BACKTEST_MAX_AGE
 
 
 def run_and_store_backtest(
