@@ -166,6 +166,42 @@ def fake_load(calls: list[dict[str, object]], status: str = "ok"):  # type: igno
     return load
 
 
+def test_cli_prints_errors_and_warnings_apart(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def load(settings: Settings, **kwargs: object) -> RunResult:
+        result = RunResult(run_id="r1", mode="incremental", status="partial")
+        result.errors.append("step failed: forecast")
+        result.warnings.append("price_day_ahead: source gap: 96 quarter hours missing")
+        return result
+
+    monkeypatch.setattr(jobs, "load", load)
+    assert cli.main(["run"]) == 0
+    captured = capsys.readouterr()
+    assert "1 errors, 1 warnings" in captured.out
+    assert captured.err.splitlines() == [
+        "  error: step failed: forecast",
+        "  warning: price_day_ahead: source gap: 96 quarter hours missing",
+    ]
+
+
+def test_cli_help_states_the_backtest_day_limits(capsys: pytest.CaptureFixture[str]) -> None:
+    from gridload.forecast.backtest import MAX_BACKTEST_DAYS, MIN_BACKTEST_DAYS  # noqa: PLC0415
+
+    with pytest.raises(SystemExit):
+        cli.main(["backtest", "--help"])
+    out = " ".join(capsys.readouterr().out.split())
+    assert f"evaluation days, {MIN_BACKTEST_DAYS} to {MAX_BACKTEST_DAYS} (default 365)" in out
+
+
+def test_cli_help_has_no_markup(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    out = capsys.readouterr().out
+    assert "``" not in out
+    assert "refresh a stale backtest" in " ".join(out.split())
+
+
 def test_cli_requires_a_command(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exc:
         cli.main([])

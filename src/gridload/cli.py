@@ -11,6 +11,11 @@ from gridload.config import Settings
 from gridload.pipeline import heartbeat
 from gridload.series import select
 
+DESCRIPTION = (
+    "Pipeline commands of grid-load-forecast: load SMARD data, issue the forecast, "
+    "run the backtest and report the state."
+)
+
 
 def _date(value: str) -> datetime:
     try:
@@ -30,7 +35,7 @@ def _non_negative(value: str) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="gridload", description=__doc__)
+    parser = argparse.ArgumentParser(prog="gridload", description=DESCRIPTION)
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -52,11 +57,25 @@ def _parser() -> argparse.ArgumentParser:
         help="accept values that SMARD removed beyond a short open tail (deletes them locally)",
     )
 
-    sub.add_parser("run", help="scheduled job: ingest, forecast, publish snapshot")
+    sub.add_parser(
+        "run",
+        help="scheduled job: load data, issue the forecast when due, refresh a stale "
+        "backtest, publish the snapshot",
+    )
 
     backtest = sub.add_parser("backtest", help="run the rolling-origin backtest and store it")
-    backtest.add_argument("--days", type=int, default=365, help="evaluation days (default 365)")
-    sub.add_parser("status", help="print the status of the published snapshot as JSON")
+    backtest.add_argument(
+        "--days",
+        type=int,
+        default=365,
+        # Literal limits: importing the backtest module here would load LightGBM for
+        # every command; a test keeps them equal to MIN/MAX_BACKTEST_DAYS.
+        help="evaluation days, 7 to 36500 (default 365)",
+    )
+    sub.add_parser(
+        "status",
+        help="print runs, coverage per series and the errors and warnings of the last run as JSON",
+    )
     sub.add_parser("healthcheck", help="exit 0 if the pipeline is healthy")
     return parser
 
