@@ -597,7 +597,7 @@ def test_status_reports_freshness_runs_and_licence(
 
     assert body["initialised"] is True
     assert body["generated_at"] == "2026-11-20T13:00:00+01:00"
-    assert body["schema_version"] == 1
+    assert body["schema_version"] == 2
     assert body["snapshot_created_at"] == "2026-07-01T12:30:15.250000+02:00"
 
     series = {s["key"]: s for s in body["series"]}

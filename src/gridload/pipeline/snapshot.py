@@ -22,6 +22,7 @@ SERVING_TABLES = (
     "forecasts",
     "backtest_runs",
     "backtest_metrics",
+    "backtest_errors",
 )
 
 # SMARD publishes quarter-hour values with at most SOURCE_DECIMALS decimals. The

@@ -13,7 +13,12 @@ import polars as pl
 
 from gridload import timezones as tz
 from gridload.forecast import calendar as cal
-from gridload.forecast.backtest import MIN_TRAINING_DAYS, BacktestResult, run_backtest
+from gridload.forecast.backtest import (
+    MIN_TRAINING_DAYS,
+    BacktestResult,
+    error_summary,
+    run_backtest,
+)
 from gridload.forecast.features import History, baseline_week, feature_gaps
 from gridload.forecast.model import (
     BASELINE_NAME,
@@ -211,7 +216,7 @@ def run_and_store_backtest(
     now: datetime | None = None,
     progress: Callable[[date], None] | None = None,
 ) -> BacktestResult | None:
-    """Backtest up to the last complete day and store run and metrics.
+    """Backtest up to the last complete day and store run, metrics and error distribution.
 
     Returns None and stores nothing if there is no complete day or no hour could
     be scored.
@@ -246,6 +251,15 @@ def run_and_store_backtest(
         con.executemany(
             "INSERT INTO backtest_metrics VALUES (?, ?, ?, ?, ?, ?, ?)",
             [[run_id, *asdict(m).values()] for m in result.metrics],
+        )
+        # The same computation as the error distribution of the backtest report.
+        con.executemany(
+            "INSERT INTO backtest_errors (run_id, model, bias, p95_abs_error, max_abs_error, "
+            "hours_above_5_percent, n) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                [run_id, model, e.bias, e.p95_abs, e.max_abs, e.share_above_5_percent, e.n]
+                for model, e in error_summary(result.rows).items()
+            ],
         )
         con.execute("COMMIT")
     except Exception:
