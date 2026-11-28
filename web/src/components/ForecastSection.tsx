@@ -287,7 +287,7 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
     const notUsed =
       'LightGBM was not used for this day: an input was missing that the model never lacks in ' +
       'normal operation, and it would have read it as zero load. In a replay of a stall of 23 ' +
-      `hours before the cutoff (${REPLAY}), such forecasts were 3.5 GW per hour too low on average.`
+      `hours before the cutoff (${REPLAY}), such forecasts were on average 3.5 GW too low.`
     if (!points.some((p) => p.baseline_week !== null)) {
       return (
         <p>

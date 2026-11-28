@@ -8,7 +8,7 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 ### Added
 
-- The dashboard section on accuracy shows how far the misses go for the model, the baseline and the SMARD forecast: the bias, the error that 19 hours out of 20 stay within, the largest miss and the share of hours more than 5 % off. A short reading says what margin to allow when the forecast is used as a reference, and that the figures cover one backtest period. A backtest stored before this version is recomputed by the first pipeline run after the update, so the spread appears without waiting for the weekly refresh.
+- The dashboard section on accuracy shows how far the misses go for the model, the baseline and the SMARD forecast: the bias, the error that 19 hours out of 20 stay within, the largest miss and the share of hours more than 5 % off. A short reading says what margin to allow when the forecast is used as a reference, and that the figures cover one backtest period. A backtest stored before this version is recomputed by the pipeline after the update (at most one attempt a day, like the weekly refresh), so the spread appears without waiting for the weekly refresh.
 - `GET /api/v1/backtest/metrics` returns the same figures per model in the new field `error_distribution`, computed like the error distribution of the backtest report. It is `null` for a backtest stored before this version.
 - Forecast runs in `/forecasts` and the last forecast in `/status` carry `served_model`: which values are the forecast of the day.
 - `scripts/stall_replay.py` replays a stall of the SMARD load before the cutoff and scores the forecast it leaves.
@@ -20,6 +20,7 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 - The warehouse then moves to schema version 3, which lets the load log record errors that belong to no series, such as a failed forecast step, so they reach the status. The code before it keeps working on a migrated warehouse; [Operate the pipeline](docs/how-to/operate.md) describes how to undo it.
 - A gap that SMARD left in a week that ended in the last seven days is now a warning and no longer makes the run `partial`. A run with only warnings is `ok`, so a `partial` run always means that something failed, such as an older chunk or the forecast step.
 - The SMARD client asks only for gzip compression.
+- The API runs on FastAPI 0.163.1.
 - The command line help describes each command without markup, names the backtest refresh of `gridload run`, the errors and warnings in `gridload status` and the limits of `--days`, and `scripts/backtest.py --help` explains every option with its default.
 - The degraded notice on the dashboard says what the missing inputs mean for the values shown: that the baseline is shown in place of LightGBM, or, when LightGBM was kept with only the previous day's load missing, how much its error grew in a replay of short stalls (indicative figures, from one model trained before the replayed days). The previous text only said the forecast may be less accurate than the backtest suggests.
 - The forecast explanation states that the backtest assumes SMARD published every hour up to the cutoff on time.
