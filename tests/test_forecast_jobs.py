@@ -139,6 +139,8 @@ def test_forecast_waits_for_data_and_is_degraded_late(
         assert json.loads(details[0])["degraded"] is True
         assert json.loads(details[0])["degraded_checks"] == ["cutoff_hour_missing", "lag_1d"]
         assert "(degraded: cutoff_hour_missing, lag_1d)" in caplog.text
+        # Ten hours without load: the newest value is too old, so the baseline is served.
+        assert "; LightGBM not used, baseline served (missing: last_value)" in caplog.text
     finally:
         con.close()
 

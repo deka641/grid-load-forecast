@@ -9,8 +9,8 @@ with what is left. One LightGBM model is trained on the days before the window (
 pipeline retrains for every day), so the figures are indicative, not a backtest. The
 table shows MAPE and mean error (bias, MWh per hour) of LightGBM with complete inputs,
 LightGBM with the stalled inputs, the forecast the pipeline serves (the baseline when
-:func:`gridload.forecast.model.unseen_missing` finds an input LightGBM never had
-missing in training) and the baseline. The warehouse is opened read-only.
+:func:`gridload.forecast.model.fallback_features` finds a missing input other than
+``lag_1d``) and the baseline. The warehouse is opened read-only.
 """
 
 import argparse
@@ -23,7 +23,7 @@ import numpy as np
 
 from gridload.forecast import calendar as cal
 from gridload.forecast.features import History, actuals, baseline_week, day_features
-from gridload.forecast.model import FeatureStore, predict, train, unseen_missing
+from gridload.forecast.model import FeatureStore, fallback_features, predict, train
 from gridload.forecast.service import degraded_checks, load_history, training_start
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
             actual = actuals(load, rows.targets)
             model = predict(booster, rows.matrix)
             baseline = baseline_week(stalled, day)
-            fallback = bool(unseen_missing(training, rows.matrix))
+            fallback = bool(fallback_features(rows.matrix))
             fallback_days += fallback
             served = baseline if fallback else model
             complete = predict(booster, store.matrix[store.day_mask(day)])

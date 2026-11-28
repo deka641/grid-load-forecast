@@ -11,7 +11,7 @@ import pytest
 from gridload import timezones as tz
 from gridload.forecast import calendar as cal
 from gridload.forecast.features import FEATURES, day_features
-from gridload.forecast.model import FeatureStore, predict, train, unseen_missing
+from gridload.forecast.model import ALLOWED_MISSING, FeatureStore, fallback_features, predict, train
 from gridload.forecast.service import issue_forecast, load_history, training_start
 from tests import synthetic
 
@@ -43,7 +43,7 @@ def test_training_rows_miss_only_lag_1d() -> None:
     store = FeatureStore.build(load, cal.days_between(training_start(load), DAY))
     training = store.matrix[store.training_mask(DAY - timedelta(days=2))]
     missing = [f for f, m in zip(FEATURES, np.isnan(training).any(axis=0), strict=True) if m]
-    assert missing == ["lag_1d"]
+    assert missing == list(ALLOWED_MISSING)
 
 
 def test_missing_value_of_an_unseen_feature_is_read_as_zero() -> None:
@@ -55,7 +55,7 @@ def test_missing_value_of_an_unseen_feature_is_read_as_zero() -> None:
     booster = train(store.matrix[mask], store.labels[mask])
     rows = day_features(load_history(con, "load"), DAY).matrix
     zeroed = rows.copy()
-    for name in unseen_missing(store.matrix[mask], rows):
+    for name in fallback_features(rows):
         column = FEATURES.index(name)
         zeroed[:, column] = np.nan_to_num(zeroed[:, column], nan=0.0)
     stalled = predict(booster, rows)
@@ -63,15 +63,34 @@ def test_missing_value_of_an_unseen_feature_is_read_as_zero() -> None:
     assert stalled.mean() < predict(booster, store.matrix[store.day_mask(DAY)]).mean()
 
 
-def test_unseen_missing_names_features_missing_only_at_issue_time() -> None:
-    training = np.ones((3, len(FEATURES)))
-    training[0, FEATURES.index("lag_1d")] = np.nan
+def test_fallback_features_ignore_only_the_allowed_missing() -> None:
     rows = np.ones((2, len(FEATURES)))
     rows[1, FEATURES.index("lag_1d")] = np.nan
-    assert unseen_missing(training, rows) == []
+    assert fallback_features(rows) == []
     rows[0, FEATURES.index("mean_24h")] = np.nan
     rows[1, FEATURES.index("last_value")] = np.nan
-    assert unseen_missing(training, rows) == ["mean_24h", "last_value"]
+    assert fallback_features(rows) == ["mean_24h", "last_value"]
+
+
+def test_old_source_gap_in_training_does_not_switch_the_guard_off() -> None:
+    # A day without load in February leaves lag_2d, mean_24h and last_value missing in a
+    # few training rows. The model still has barely learned from them, so a long stall
+    # must still serve the baseline.
+    con = _stalled_warehouse(23)
+    gap = tz.local_midnight(date(2025, 2, 10))
+    con.execute(
+        "DELETE FROM observations WHERE series_key = 'load' AND ts_utc >= ? AND ts_utc < ?",
+        [gap, gap + timedelta(days=1)],
+    )
+    load = load_history(con, "load")
+    store = FeatureStore.build(load, cal.days_between(training_start(load), DAY))
+    training = store.matrix[store.training_mask(DAY - timedelta(days=2))]
+    missing = np.isnan(training).any(axis=0)
+    assert all(missing[FEATURES.index(f)] for f in ("lag_2d", "mean_24h", "last_value"))
+    assert issue_forecast(con, DAY, degraded=True) is not None
+    details, model_points = _runs(con)["lightgbm"]
+    assert details["served_model"] == "baseline_week"
+    assert model_points == 0
 
 
 def test_long_stall_serves_the_baseline() -> None:
