@@ -1,4 +1,4 @@
-import { isApiError } from '../api/client'
+import { isApiError, isNoData } from '../api/client'
 import { dayShort } from '../lib/time'
 
 export const NO_DATA_TITLE = 'No data yet.'
@@ -20,4 +20,9 @@ export function describeError(error: unknown): string {
     return `the server answered with HTTP ${String(error.status)} (${error.message})`
   }
   return 'the server could not be reached'
+}
+
+/** A failure rather than a data state such as the first start or a known 404 text. */
+export function isFailure(error: unknown, notFound?: string): boolean {
+  return !isNoData(error) && !(notFound !== undefined && isApiError(error, 404))
 }

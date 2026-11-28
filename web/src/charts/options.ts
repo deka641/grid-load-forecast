@@ -120,11 +120,28 @@ export function tooltipPosition(point: [number, number], size: TooltipSize): [nu
   return [Math.max(floor, Math.min(left, view - width)), TOOLTIP_TOP]
 }
 
+/**
+ * On a compact chart the tooltip would cover most of the plot, so it floats above the frame,
+ * over the legend, on the same side as on a wide chart. Where the page above the chart is
+ * scrolled out of view (`roomAbove`, the pixels between the chart top and the viewport top),
+ * it falls back to the top of the plot.
+ */
+export function compactTooltipPosition(
+  point: [number, number],
+  size: TooltipSize,
+  roomAbove: number,
+): [number, number] {
+  const [x, y] = tooltipPosition(point, size)
+  const [, height] = size.contentSize
+  return roomAbove >= height + TOOLTIP_GAP ? [x, -(height + TOOLTIP_GAP)] : [x, y]
+}
+
 function base(palette: Palette, layout: ChartLayout = DEFAULT_LAYOUT): EChartsCoreOption {
   return {
     animation: false,
     textStyle: { fontFamily: palette.fontFamily, color: palette.muted, fontSize: 12 },
-    grid: { left: GRID_LEFT, right: 16, top: 16, bottom: 28, containLabel: false },
+    // The unit name above the value labels keeps clear of the frame's top edge.
+    grid: { left: GRID_LEFT, right: 16, top: 22, bottom: 28, containLabel: false },
     tooltip: {
       trigger: 'axis',
       renderMode: 'html',
@@ -332,14 +349,31 @@ function peakMark(
   }
   const x = String(index)
   const y = peak.value / 1000
+  const color = LINE_STYLES[served].color(palette)
+  const floor = roundedGwRange(points)?.min
   return {
+    // A dotted plumb line from the dot down to its hour on the axis, in the line's colour.
+    ...(floor === undefined
+      ? {}
+      : {
+          markLine: {
+            silent: true,
+            symbol: ['none', 'none'],
+            label: { show: false },
+            emphasis: { disabled: true },
+            lineStyle: { color, width: 1, type: [2, 3] },
+            animationDelay: delay,
+            animationDuration: 300,
+            data: [[{ coord: [x, floor] }, { coord: [x, y] }]],
+          },
+        }),
     markPoint: {
       silent: true,
       symbol: 'circle',
       symbolSize: 11,
       label: { show: false },
       itemStyle: {
-        color: LINE_STYLES[served].color(palette),
+        color,
         borderColor: palette.surface,
         borderWidth: 2,
         ...glow(palette, 12),
@@ -387,6 +421,25 @@ export function forecastOption(
     animationEasing: 'cubicOut' as const,
     tooltip: {
       ...(option.tooltip as object),
+      ...(layout.compact
+        ? {
+            confine: false,
+            position: (
+              point: [number, number],
+              _params: unknown,
+              dom: unknown,
+              _rect: unknown,
+              size: TooltipSize,
+            ) =>
+              compactTooltipPosition(
+                point,
+                size,
+                dom instanceof HTMLElement
+                  ? (dom.parentElement?.getBoundingClientRect().top ?? 0)
+                  : 0,
+              ),
+          }
+        : {}),
       formatter: (params: unknown) => {
         const point = points[firstIndex(params)]
         if (!point) {

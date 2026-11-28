@@ -16,6 +16,7 @@ import {
   roundedGwRange,
   tooltipHtml,
   tooltipPosition,
+  compactTooltipPosition,
 } from './options'
 import type { Palette } from './palette'
 
@@ -89,12 +90,24 @@ describe('forecastOption', () => {
     const mark = option.series[0]?.markLine
     expect(mark?.data).toEqual([{ xAxis: '3' }])
     expect(mark?.label.formatter).toBe('UTC+2 | UTC+1')
-    expect(option.series.slice(1).every((s) => s.markLine === undefined)).toBe(true)
+    // The only other line mark is the peak drop line: one series, one pair of coordinates.
+    const others = option.series.slice(1).filter((s) => s.markLine !== undefined)
+    expect(others).toHaveLength(1)
+    expect(others[0]?.markLine?.data).toHaveLength(1)
+    expect(others[0]?.markLine?.data[0]).toEqual([
+      { coord: expect.any(Array) as unknown },
+      { coord: expect.any(Array) as unknown },
+    ])
+    expect(others[0]?.markLine?.label.formatter).toBeUndefined()
   })
 
   it('marks no clock change on a normal day', () => {
     const option = built(forecastOption(forecast('2026-11-20').points, palette))
-    expect(option.series.every((s) => s.markLine === undefined)).toBe(true)
+    const xAxisMark = (entry: unknown) =>
+      (Array.isArray(entry) ? entry : [entry]).some(
+        (point) => typeof point === 'object' && point !== null && 'xAxis' in point,
+      )
+    expect(option.series.every((s) => !(s.markLine?.data ?? []).some(xAxisMark))).toBe(true)
     expect(option.xAxis.axisLabel.formatter('2')).toBe('02:00')
   })
 
@@ -433,6 +446,38 @@ describe('forecast chart finish', () => {
     expect(peakArrival([], palette)).toBeNull()
   })
 
+  it('drops a dotted line from the peak dot to its hour on the axis', () => {
+    interface Drop {
+      yAxis: { min: number }
+      series: {
+        name: string
+        markPoint?: { data: { coord: [string, number] }[] }
+        markLine?: {
+          silent: boolean
+          label: { show: boolean }
+          lineStyle: { color: string; type: number[] }
+          data: { coord: [string, number] }[][]
+        }
+      }[]
+    }
+    for (const served of ['lightgbm', 'baseline_week'] as const) {
+      const points = forecast('2026-11-20').points.map((p) =>
+        served === 'lightgbm' ? p : { ...p, lightgbm: null },
+      )
+      const option = forecastOption(points, palette, undefined, served) as unknown as Drop
+      const marked = option.series.filter((s) => s.markLine)
+      expect(marked).toHaveLength(1)
+      const [top] = marked[0]?.markPoint?.data ?? []
+      const line = marked[0]?.markLine
+      expect(line?.data).toEqual([
+        [{ coord: [top?.coord[0], option.yAxis.min] }, { coord: top?.coord }],
+      ])
+      expect(line?.silent).toBe(true)
+      expect(line?.label.show).toBe(false)
+      expect(line?.lineStyle.color).toBe(served === 'lightgbm' ? palette.model : palette.baseline)
+    }
+  })
+
   it('marks the baseline peak on a day the baseline is served', () => {
     const points = forecast('2026-11-20').points.map((p) => ({ ...p, lightgbm: null }))
     const option = forecastOption(points, palette, undefined, 'baseline_week') as unknown as Finish
@@ -494,6 +539,22 @@ describe('tooltipPosition', () => {
       viewSize: [240, 300] as [number, number],
     }
     expect(tooltipPosition([200, 50], tight)).toEqual([0, 8])
+  })
+})
+
+describe('compactTooltipPosition', () => {
+  const size = {
+    contentSize: [200, 120] as [number, number],
+    viewSize: [358, 300] as [number, number],
+  }
+
+  it('floats above the chart, on the side away from the cursor', () => {
+    expect(compactTooltipPosition([300, 150], size, 400)).toEqual([84, -136])
+    expect(compactTooltipPosition([60, 150], size, 400)).toEqual([76, -136])
+  })
+
+  it('stays at the top of the plot without room above the chart', () => {
+    expect(compactTooltipPosition([300, 150], size, 100)).toEqual([84, 8])
   })
 })
 

@@ -66,10 +66,25 @@ function listText(items: readonly string[]): string {
     : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`
 }
 
+/** The section that shows the shared notice: the first one in page order that it covers. */
+export type NoticeHost = 'forecast' | 'backtest' | 'context'
+
 export interface SharedFailure {
   reason: string
   message: string
   retry: () => void
+  host: NoticeHost
+}
+
+/**
+ * The notice takes the place of the first covered section's content, so it adds no row of
+ * its own above the sections and nothing below it moves when it appears.
+ */
+function hostOf(keys: readonly string[]): NoticeHost {
+  if (keys.includes('forecast') || keys.includes('forecast-days')) {
+    return 'forecast'
+  }
+  return keys.includes('backtest') ? 'backtest' : 'context'
 }
 
 export function useSharedFailure(): SharedFailure | null {
@@ -88,6 +103,7 @@ export function useSharedFailure(): SharedFailure | null {
     return {
       reason,
       message: `Could not load ${listText(whats)}: ${reason}.`,
+      host: hostOf(keys),
       retry: () => {
         void client.refetchQueries({
           predicate: (query) =>
@@ -98,9 +114,15 @@ export function useSharedFailure(): SharedFailure | null {
   }, [client, encoded])
 }
 
-/** The reason that the page already reports once for several sections, or null. */
-export const SharedFailureContext = createContext<string | null>(null)
+/** The failure that the page reports once for several sections, or null. */
+export const SharedFailureContext = createContext<SharedFailure | null>(null)
 
+/** The reason that the page already reports once for several sections, or null. */
 export function useSharedReason(): string | null {
+  return useContext(SharedFailureContext)?.reason ?? null
+}
+
+/** The shared failure, for the section that shows its notice. */
+export function useSharedNotice(): SharedFailure | null {
   return useContext(SharedFailureContext)
 }

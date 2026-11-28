@@ -42,3 +42,13 @@ export function renderApp() {
   const client = testClient()
   return { client, ...render(<App client={client} />) }
 }
+
+/**
+ * Matches the innermost element whose whole text is `text`, also when parts of it sit in
+ * spans of their own, as in the headline figure.
+ */
+export function wholeText(text: string) {
+  return (_content: string, element: Element | null): boolean =>
+    element?.textContent === text &&
+    ![...element.children].some((child) => child.textContent === text)
+}

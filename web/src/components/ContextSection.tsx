@@ -298,6 +298,7 @@ export function ContextSection({ today, priceNote }: { today: string; priceNote:
         what="the series list"
         error={catalog.error}
         onRetry={() => void catalog.refetch()}
+        reserve="context"
       />
     )
   } else if (actuals.isError) {
@@ -306,6 +307,7 @@ export function ContextSection({ today, priceNote }: { today: string; priceNote:
         what="the generation data"
         error={actuals.error}
         onRetry={() => void actuals.refetch()}
+        reserve="context"
       />
     )
   } else if (catalog.data && aligned && priced) {

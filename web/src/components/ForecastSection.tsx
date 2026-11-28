@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 
 import type { ForecastDay, ForecastPoint, ForecastRunInfo } from '../api/client'
-import { useSharedReason } from '../api/failures'
+import { useSharedNotice } from '../api/failures'
 import { useBacktest, useForecast, useForecastDays } from '../api/queries'
 import { Chart } from '../charts/LazyChart'
 import { FORECAST_SERIES, LINE_STYLES, forecastOption, peakArrival } from '../charts/options'
@@ -14,8 +14,15 @@ import { missingInputs, servedForecast } from '../lib/degraded'
 import { addDays, dayShort, offsetLabel, wallClock } from '../lib/time'
 import { KeyFigures } from './KeyFigures'
 import { Legend } from './Legend'
-import { ControlsSkeleton, HeroSkeleton, Loading, QueryProblem } from './Notice'
-import { NO_FORECAST, describeError, noForecastFor } from './messages'
+import {
+  ControlsSkeleton,
+  HeldHero,
+  HeroSkeleton,
+  Loading,
+  QueryProblem,
+  SharedNotice,
+} from './Notice'
+import { NO_FORECAST, describeError, isFailure, noForecastFor } from './messages'
 
 function legendItems(withActual: boolean, withModel: boolean) {
   return FORECAST_SERIES.map((s) => ({
@@ -26,6 +33,24 @@ function legendItems(withActual: boolean, withModel: boolean) {
     empty: (s.key === 'actual' && !withActual) || (s.key === 'lightgbm' && !withModel),
     ...(s.key === 'lightgbm' ? { emptyNote: 'not used for this day' } : {}),
   }))
+}
+
+/**
+ * The figure with its value and hour set large and the unit and "at" set back, in spans
+ * around the same text, so it reads the same to a screen reader.
+ */
+function FigureText({ figure }: { figure: string }) {
+  const parts = /^(\S+) (\S+) at (.+)$/.exec(figure)
+  if (parts === null) {
+    return figure
+  }
+  const [, value, unit, at] = parts
+  return (
+    <>
+      <span className="hf-num">{value}</span> <span className="hf-unit">{unit}</span>{' '}
+      <span className="hf-at">at</span> <span className="hf-num">{at}</span>
+    </>
+  )
 }
 
 function Headline({ forecast }: { forecast: ForecastDay }) {
@@ -41,7 +66,9 @@ function Headline({ forecast }: { forecast: ForecastDay }) {
       ) : (
         <>
           <span className="headline-lead">{lead}</span>{' '}
-          <span className="headline-figure">{figure}</span>
+          <span className="headline-figure">
+            <FigureText figure={figure} />
+          </span>
         </>
       )}
     </p>
@@ -387,8 +414,13 @@ export function ForecastSection() {
   const forecast = useForecast(requested, day !== undefined || !days.isPending)
   // The same query as the backtest section, so this needs no request of its own.
   const backtest = useBacktest(true)
-  // A failure that the page reports once for several sections keeps its Retry there.
-  const shared = useSharedReason()
+  // A failure that the page reports once for several sections keeps its Retry in the one
+  // notice, which this section shows in the place of its headline.
+  const sharedNotice = useSharedNotice()
+  const shared = sharedNotice?.reason ?? null
+  const notFound = day === undefined ? NO_FORECAST : noForecastFor(day)
+  const failed = forecast.isError && isFailure(forecast.error, notFound)
+  const hostsNotice = sharedNotice?.host === 'forecast'
 
   let body
   if (forecast.isPending) {
@@ -398,34 +430,49 @@ export function ForecastSection() {
       <QueryProblem
         what="the forecast"
         error={forecast.error}
-        notFound={day === undefined ? NO_FORECAST : noForecastFor(day)}
+        notFound={notFound}
         onRetry={() => void forecast.refetch()}
+        reserve="forecast"
       />
     )
   } else {
     body = <ForecastView forecast={forecast.data} />
   }
 
+  const loaded = forecast.data !== undefined && !forecast.isError
+  let hero
+  if (loaded) {
+    hero = (
+      <div className="forecast-hero">
+        <Headline forecast={forecast.data} />
+        {backtest.data ? (
+          <KeyFigures backtest={backtest.data} />
+        ) : backtest.isPending ? (
+          <KeyFigures backtest={null} />
+        ) : null}
+      </div>
+    )
+  } else if (hostsNotice || failed) {
+    // Until Retry brings the forecast, the slot keeps the height it had while loading.
+    hero = <HeldHero>{hostsNotice ? <SharedNotice /> : null}</HeldHero>
+  } else if (forecast.isPending) {
+    hero = <HeroSkeleton />
+  } else {
+    hero = null
+  }
+
   // The selector follows the requested day, not placeholder data still on screen.
   const shownDay = requested ?? forecast.data?.delivery_day
+  const daysFailed = days.isError && shownDay === undefined
   return (
     <section className="section" aria-labelledby="forecast-title">
       <h2 id="forecast-title" className="section-title eyebrow">
         Day-ahead forecast
       </h2>
-      {forecast.data && !forecast.isError ? (
-        <div className="forecast-hero">
-          <Headline forecast={forecast.data} />
-          {backtest.data ? (
-            <KeyFigures backtest={backtest.data} />
-          ) : backtest.isPending ? (
-            <KeyFigures backtest={null} />
-          ) : null}
-        </div>
-      ) : forecast.isPending ? (
-        <HeroSkeleton />
-      ) : null}
-      <div className="forecast-controls">
+      {hero}
+      {/* With a forecast on screen, the shared notice cannot take the headline's place. */}
+      {loaded && hostsNotice ? <SharedNotice /> : null}
+      <div className={daysFailed ? 'forecast-controls held' : 'forecast-controls'}>
         {shownDay !== undefined ? (
           <DaySelector days={list} current={shownDay} onSelect={setDay} />
         ) : days.isPending ? (
