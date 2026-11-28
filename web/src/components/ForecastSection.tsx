@@ -16,13 +16,14 @@ import { Legend } from './Legend'
 import { ControlsSkeleton, HeroSkeleton, Loading, QueryProblem } from './Notice'
 import { NO_FORECAST, noForecastFor } from './messages'
 
-function legendItems(withActual: boolean) {
+function legendItems(withActual: boolean, withModel: boolean) {
   return FORECAST_SERIES.map((s) => ({
     key: s.key,
     label: s.label,
     pattern: LINE_STYLES[s.key].pattern,
     width: LINE_STYLES[s.key].width,
-    empty: s.key === 'actual' && !withActual,
+    empty: (s.key === 'actual' && !withActual) || (s.key === 'lightgbm' && !withModel),
+    ...(s.key === 'lightgbm' ? { emptyNote: 'not used for this day' } : {}),
   }))
 }
 
@@ -162,7 +163,8 @@ function DayErrorsRow({ points }: { points: readonly ForecastPoint[] }) {
     )
   }
   const errors = dayErrors(points)
-  const hours = errors.lightgbm?.hours ?? 0
+  // On a day served by the baseline there is no LightGBM error; the baseline sets the hours.
+  const hours = (errors.lightgbm ?? errors.baseline_week)?.hours ?? 0
   const tsoHours = errors.tso?.hours ?? 0
   return (
     <div className="day-errors">
@@ -261,7 +263,10 @@ function consequence(run: ForecastRunInfo) {
       </p>
     )
   }
-  if (run.served_model === 'lightgbm') {
+  const onlyLag1d = (run.degraded_checks ?? []).every(
+    (check) => check === 'cutoff_hour_missing' || check === 'lag_1d',
+  )
+  if (run.served_model === 'lightgbm' && onlyLag1d) {
     return (
       <p>
         LightGBM is shown: it lacked the load of the previous day in training too and handles that
@@ -269,6 +274,15 @@ function consequence(run: ForecastRunInfo) {
         was published on time. In a replay of outages of 1 to 6 hours before the cutoff over 31 days
         (20 Oct to 19 Nov 2026), its MAPE was 2.7 % to 3.7 %, against 2.6 % with complete inputs and
         3.8 % for the baseline. Compare it with the baseline and the SMARD forecast.
+      </p>
+    )
+  }
+  if (run.served_model === 'lightgbm') {
+    return (
+      <p>
+        LightGBM is shown: every input it reads was present. Its error may still be larger than in
+        the backtest, which assumes every hour up to the cutoff was published on time. Compare it
+        with the baseline and the SMARD forecast.
       </p>
     )
   }
@@ -296,7 +310,13 @@ function ForecastView({ forecast }: { forecast: ForecastDay }) {
       <DegradedNotice forecast={forecast} />
       {/* The legend and, on clock-change days, the note on the dashed line head the chart. */}
       <div className="chart-head">
-        <Legend items={legendItems(hasActuals(points))} label="Lines in the forecast chart" />
+        <Legend
+          items={legendItems(
+            hasActuals(points),
+            points.some((p) => p.lightgbm !== null),
+          )}
+          label="Lines in the forecast chart"
+        />
         {hours === 24 ? null : (
           <p className="clock-change">
             <svg

@@ -15,6 +15,8 @@ export interface LegendItem {
   area?: boolean
   /** The series has no values yet: shown muted, with a note after the label. */
   empty?: boolean
+  /** The note after the label of an empty series; "not yet published" if not given. */
+  emptyNote?: string
 }
 
 export function Legend({ items, label }: { items: readonly LegendItem[]; label: string }) {
@@ -42,7 +44,7 @@ export function Legend({ items, label }: { items: readonly LegendItem[]; label: 
               />
             </svg>
           )}
-          {item.empty ? `${item.label} (not yet published)` : item.label}
+          {item.empty ? `${item.label} (${item.emptyNote ?? 'not yet published'})` : item.label}
         </li>
       ))}
     </ul>

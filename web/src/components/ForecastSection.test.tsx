@@ -114,6 +114,44 @@ describe('Degraded forecast notice', () => {
     expect(screen.getByText(/^Forecast peak for/)).toBeInTheDocument()
   })
 
+  it('quotes no replay when the model had all its inputs', async () => {
+    // A gap in the middle of the week fails only coverage_168h; every feature is present.
+    const day = fx.forecast('2026-11-21', false)
+    day.runs = {
+      lightgbm: run({
+        degraded: true,
+        degraded_checks: ['coverage_168h'],
+        served_model: 'lightgbm',
+      }),
+    }
+    serve(day)
+    renderApp()
+    const notice = (await screen.findByText(NOTICE)).closest('.notice')
+    expect(notice).toHaveTextContent('every input it reads was present')
+    expect(notice).not.toHaveTextContent('replay')
+  })
+
+  it('scores a day served by the baseline over the baseline hours', async () => {
+    const day = fx.forecast('2026-11-20')
+    for (const point of day.points) {
+      point.lightgbm = null
+    }
+    day.runs = {
+      lightgbm: run({
+        degraded: true,
+        degraded_checks: ['cutoff_hour_missing', 'lag_1d', 'mean_24h'],
+        served_model: 'baseline_week',
+      }),
+    }
+    serve(day)
+    renderApp()
+    await screen.findByText(/^Baseline peak for/)
+    expect(screen.getByText(/^MAPE against the actual load over/)).toHaveTextContent(
+      `over ${String(day.points.filter((p) => p.actual !== null).length)} of 24 hours`,
+    )
+    expect(screen.getByText('LightGBM model (not used for this day)')).toBeInTheDocument()
+  })
+
   it('still explains a degraded run without known checks', async () => {
     const day = fx.forecast('2026-11-21', false)
     day.runs = { lightgbm: run({ degraded: true, degraded_checks: null }) }
