@@ -56,8 +56,145 @@ describe('Degraded forecast notice', () => {
       'the load of the last hour before the cutoff (09:00 to 10:00 on the day before)',
       'for some hours, the load of the same hour seven days earlier',
     ])
-    expect(notice).toHaveTextContent('may be less accurate than the backtest suggests')
+    // Stored before served_model was recorded: the values are LightGBM's as computed.
+    expect(notice).toHaveTextContent("The values are LightGBM's output as computed.")
+    expect(notice).toHaveTextContent('do not apply to it')
+    expect(notice).toHaveTextContent('may come out too low')
     expect(notice).not.toHaveAttribute('role', 'alert')
+  })
+
+  it('says the baseline is shown when LightGBM was not used', async () => {
+    const day = fx.forecast('2026-11-21', false)
+    for (const point of day.points) {
+      point.lightgbm = null
+    }
+    day.runs = {
+      lightgbm: run({
+        degraded: true,
+        degraded_checks: ['cutoff_hour_missing', 'lag_1d', 'lag_2d', 'mean_24h'],
+        served_model: 'baseline_week',
+      }),
+      baseline_week: run({ degraded: null, degraded_checks: null, served_model: null }),
+    }
+    serve(day)
+    renderApp()
+    const notice = (await screen.findByText(NOTICE)).closest('.notice')
+    expect(notice).toHaveTextContent('LightGBM was not used for this day')
+    expect(notice).toHaveTextContent('which the missing hours do not affect')
+    expect(notice).not.toHaveTextContent('as computed')
+    expect(screen.getByText(/^Baseline peak for/)).toBeInTheDocument()
+  })
+
+  it('does not call the baseline unaffected when the week-old load is missing', async () => {
+    const day = fx.forecast('2026-11-21', false)
+    day.runs = {
+      lightgbm: run({ degraded: true, degraded_checks: ['lag_7d'], served_model: 'baseline_week' }),
+    }
+    serve(day)
+    renderApp()
+    const notice = (await screen.findByText(NOTICE)).closest('.notice')
+    expect(notice).toHaveTextContent('LightGBM was not used for this day')
+    expect(notice).not.toHaveTextContent('do not affect')
+  })
+
+  it('does not claim the baseline is shown when it has no values either', async () => {
+    const day = fx.forecast('2026-11-21', false)
+    for (const point of day.points) {
+      point.lightgbm = null
+      point.baseline_week = null
+    }
+    day.runs = {
+      lightgbm: run({
+        degraded: true,
+        degraded_checks: ['lag_7d', 'mean_168h'],
+        served_model: 'baseline_week',
+      }),
+    }
+    serve(day)
+    renderApp()
+    const notice = (await screen.findByText(NOTICE)).closest('.notice')
+    expect(notice).toHaveTextContent('The baseline has no values either')
+    expect(notice).toHaveTextContent('Use the SMARD forecast.')
+    expect(notice).not.toHaveTextContent('show the baseline instead')
+  })
+
+  it.each([
+    [
+      ['cutoff_hour_missing', 'lag_1d', 'coverage_168h'],
+      ['2.7 % to 3.7 %', 'Fewer than 90 %'],
+    ],
+    [['cutoff_hour_missing', 'x_new'], ['do not describe this forecast']],
+  ])('explains a kept LightGBM run with checks %j', async (checks, texts) => {
+    const day = fx.forecast('2026-11-21', false)
+    day.runs = {
+      lightgbm: run({ degraded: true, degraded_checks: checks, served_model: 'lightgbm' }),
+    }
+    serve(day)
+    renderApp()
+    const notice = (await screen.findByText(NOTICE)).closest('.notice')
+    for (const text of texts) {
+      expect(notice).toHaveTextContent(text)
+    }
+    expect(notice).not.toHaveTextContent('every input it reads was present')
+  })
+
+  it('quotes the replay when LightGBM handled the gap', async () => {
+    const day = fx.forecast('2026-11-21', false)
+    day.runs = {
+      lightgbm: run({
+        degraded: true,
+        degraded_checks: ['cutoff_hour_missing', 'lag_1d'],
+        served_model: 'lightgbm',
+      }),
+    }
+    serve(day)
+    renderApp()
+    const notice = (await screen.findByText(NOTICE)).closest('.notice')
+    expect(notice).toHaveTextContent('LightGBM is shown')
+    expect(notice).toHaveTextContent('assumes every hour up to the cutoff was published on time')
+    expect(notice).toHaveTextContent('2.7 % to 3.7 %, against 2.6 % with complete inputs')
+    expect(screen.getByText(/^Forecast peak for/)).toBeInTheDocument()
+  })
+
+  it('quotes no replay when the model had all its inputs', async () => {
+    // A gap in the middle of the week fails only coverage_168h; every feature is present.
+    const day = fx.forecast('2026-11-21', false)
+    day.runs = {
+      lightgbm: run({
+        degraded: true,
+        degraded_checks: ['coverage_168h'],
+        served_model: 'lightgbm',
+      }),
+    }
+    serve(day)
+    renderApp()
+    const notice = (await screen.findByText(NOTICE)).closest('.notice')
+    expect(notice).toHaveTextContent('every input it reads was present')
+    expect(notice).not.toHaveTextContent('replay')
+  })
+
+  it('scores a day served by the baseline over the baseline hours', async () => {
+    const day = fx.forecast('2026-11-20')
+    for (const point of day.points) {
+      point.lightgbm = null
+    }
+    day.runs = {
+      lightgbm: run({
+        degraded: true,
+        degraded_checks: ['cutoff_hour_missing', 'lag_1d', 'mean_24h'],
+        served_model: 'baseline_week',
+      }),
+    }
+    serve(day)
+    renderApp()
+    await screen.findByText(/^Baseline peak for/)
+    expect(screen.getByText(/^MAPE against the actual load over/)).toHaveTextContent(
+      `over ${String(day.points.filter((p) => p.actual !== null).length)} of 24 hours`,
+    )
+    expect(screen.getByText('LightGBM model (not used for this day)')).toBeInTheDocument()
+    expect(
+      screen.getByRole('img', { name: /actual, baseline and SMARD forecast$/ }),
+    ).toBeInTheDocument()
   })
 
   it('still explains a degraded run without known checks', async () => {

@@ -30,6 +30,7 @@ interface MockOptions {
   forecastError?: { error: number; detail: string }
   onForecast?: () => void
   degradedChecks?: string[]
+  servedModel?: 'lightgbm' | 'baseline_week'
   days?: string[]
   priceEnd?: number
   priceGap?: readonly [number, number]
@@ -74,6 +75,7 @@ async function mockApi(page: Page, options: MockOptions = {}) {
           fixtures.forecastDay(
             url.searchParams.get('delivery_day') ?? fixtures.LATEST_DAY,
             options.degradedChecks,
+            options.servedModel,
           ),
         )
       case '/api/v1/backtest/metrics':
@@ -279,9 +281,9 @@ test('uses Berlin time regardless of the browser time zone', async ({ browser })
   await open(page)
   const peak = fixtures
     .forecastDay(fixtures.LATEST_DAY)
-    .points.reduce((a, b) => (b.lightgbm > a.lightgbm ? b : a))
+    .points.reduce((a, b) => ((b.lightgbm ?? 0) > (a.lightgbm ?? 0) ? b : a))
   await expect(page.locator('.headline')).toHaveText(
-    `Forecast peak for Saturday 21 November: ${(peak.lightgbm / 1000).toFixed(1)} GW at ${peak.ts.slice(11, 16)}`,
+    `Forecast peak for Saturday 21 November: ${((peak.lightgbm ?? 0) / 1000).toFixed(1)} GW at ${peak.ts.slice(11, 16)}`,
   )
   await expect(page.locator('.freshness')).toContainText('Data up to 20 Nov 2026, 13:30')
   await context.close()
@@ -379,7 +381,10 @@ for (const scheme of ['light', 'dark'] as const) {
     })
     const page = await context.newPage()
     const problems = watchProblems(page)
-    await mockApi(page, { degradedChecks: ['cutoff_hour_missing', 'lag_1d', 'lag_2d', 'x_new'] })
+    await mockApi(page, {
+      degradedChecks: ['cutoff_hour_missing', 'lag_1d', 'lag_2d', 'x_new'],
+      servedModel: 'baseline_week',
+    })
     await open(page)
     const notice = page.locator('.forecast-body .notice-warn')
     await expect(notice).toContainText('Computed with incomplete load data.')
@@ -388,6 +393,8 @@ for (const scheme of ['light', 'dark'] as const) {
       'for some hours, the load of the same hour one and two days earlier',
       'other input data',
     ])
+    await expect(notice).toContainText('LightGBM was not used for this day')
+    await expect(page.locator('.headline')).toContainText('Baseline peak for')
     await notice.screenshot({ path: join(SHOTS, `degraded-${scheme}-1024.png`) })
     await expectNoSeriousAxe(page)
     expect(await cspViolations(page)).toEqual([])

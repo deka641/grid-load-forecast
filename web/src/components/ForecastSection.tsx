@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 
-import type { ForecastDay, ForecastPoint } from '../api/client'
+import type { ForecastDay, ForecastPoint, ForecastRunInfo } from '../api/client'
 import { useSharedReason } from '../api/failures'
 import { useBacktest, useForecast, useForecastDays } from '../api/queries'
 import { Chart } from '../charts/LazyChart'
@@ -10,25 +10,30 @@ import type { Palette } from '../charts/palette'
 import { NOT_AVAILABLE, formatGW, formatPercent } from '../lib/format'
 import { MODELS, dayErrors, hasActuals, headlineParts } from '../lib/metrics'
 import { neighbours } from '../lib/days'
-import { missingInputs } from '../lib/degraded'
+import { missingInputs, servedForecast } from '../lib/degraded'
 import { addDays, dayShort, offsetLabel, wallClock } from '../lib/time'
 import { KeyFigures } from './KeyFigures'
 import { Legend } from './Legend'
 import { ControlsSkeleton, HeroSkeleton, Loading, QueryProblem } from './Notice'
 import { NO_FORECAST, describeError, noForecastFor } from './messages'
 
-function legendItems(withActual: boolean) {
+function legendItems(withActual: boolean, withModel: boolean) {
   return FORECAST_SERIES.map((s) => ({
     key: s.key,
     label: s.label,
     pattern: LINE_STYLES[s.key].pattern,
     width: LINE_STYLES[s.key].width,
-    empty: s.key === 'actual' && !withActual,
+    empty: (s.key === 'actual' && !withActual) || (s.key === 'lightgbm' && !withModel),
+    ...(s.key === 'lightgbm' ? { emptyNote: 'not used for this day' } : {}),
   }))
 }
 
 function Headline({ forecast }: { forecast: ForecastDay }) {
-  const { lead, figure } = headlineParts(forecast.delivery_day, forecast.points)
+  const { lead, figure } = headlineParts(
+    forecast.delivery_day,
+    forecast.points,
+    servedForecast(forecast.runs.lightgbm),
+  )
   return (
     <p className="headline">
       {figure === null ? (
@@ -159,7 +164,8 @@ function DayErrorsRow({ points }: { points: readonly ForecastPoint[] }) {
     )
   }
   const errors = dayErrors(points)
-  const hours = errors.lightgbm?.hours ?? 0
+  // On a day served by the baseline there is no LightGBM error; the baseline sets the hours.
+  const hours = (errors.lightgbm ?? errors.baseline_week)?.hours ?? 0
   const tsoHours = errors.tso?.hours ?? 0
   return (
     <div className="day-errors">
@@ -214,10 +220,13 @@ function ForecastTable({ forecast }: { forecast: ForecastDay }) {
   )
 }
 
-/** Shown only when the model run says so; null (not assessed) and false show nothing. */
+/**
+ * Shown only when the model run says so: degraded true, or the baseline served in place of
+ * LightGBM. A run that is not assessed (null) or complete (false) shows nothing.
+ */
 function DegradedNotice({ forecast }: { forecast: ForecastDay }) {
   const run = forecast.runs.lightgbm
-  if (run?.degraded !== true) {
+  if (run === undefined || (run.degraded !== true && run.served_model !== 'baseline_week')) {
     return null
   }
   const missing = missingInputs(run.degraded_checks)
@@ -236,27 +245,105 @@ function DegradedNotice({ forecast }: { forecast: ForecastDay }) {
           ))}
         </ul>
       )}
-      <p>
-        The forecast is shown as computed, but it may be less accurate than the backtest suggests.
-      </p>
+      {consequence(run, forecast.points)}
     </div>
+  )
+}
+
+const REPLAY =
+  'indicative: one model trained before the window, 31 delivery days from 20 Oct to 19 Nov 2026'
+
+/** What the gaps mean for the values shown, by the model the run says it served. */
+function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
+  const checks = run.degraded_checks ?? []
+  if (run.served_model === 'baseline_week') {
+    const notUsed =
+      'LightGBM was not used for this day: an input was missing that the model never lacks in ' +
+      'normal operation, and it would have read it as zero load. In a replay of a stall of 23 ' +
+      `hours before the cutoff (${REPLAY}), such forecasts were 3.5 GW per hour too low on average.`
+    if (!points.some((p) => p.baseline_week !== null)) {
+      return (
+        <p>
+          {notUsed} The baseline has no values either, because the load of seven days earlier is
+          missing too, so this day has no forecast of its own. Use the SMARD forecast.
+        </p>
+      )
+    }
+    const weekIntact = !checks.includes('lag_7d')
+    return (
+      <p>
+        {notUsed} The headline and the baseline line show the baseline instead, the load of the same
+        hour seven days earlier
+        {weekIntact ? ', which the missing hours do not affect' : ', where it has a value'}. Read
+        the backtest MAPE of the baseline for it, not that of LightGBM.
+      </p>
+    )
+  }
+  if (run.served_model === 'lightgbm') {
+    const coverage = checks.includes('coverage_168h')
+    const rest = checks.filter((check) => check !== 'coverage_168h')
+    const coverageNote = coverage
+      ? ' Fewer than 90 % of the load values of the 168 hours before the cutoff were present.'
+      : ''
+    if (rest.length === 0 && coverage) {
+      return (
+        <p>
+          LightGBM is shown: every input it reads was present, but fewer than 90 % of the load
+          values of the 168 hours before the cutoff were. The backtest assumes complete inputs, so
+          its figures may understate the error. Compare it with the baseline and the SMARD forecast.
+        </p>
+      )
+    }
+    if (rest.length > 0 && rest.every((c) => c === 'cutoff_hour_missing' || c === 'lag_1d')) {
+      return (
+        <p>
+          LightGBM is shown: it has seen the load of the previous day missing in training, so it
+          does not read it as zero, but its error grows. In a replay of stalls of 1 to 6 hours
+          before the cutoff ({REPLAY}), its MAPE was 2.7 % to 3.7 %, against 2.6 % with complete
+          inputs and 3.8 % for the baseline; the backtest assumes every hour up to the cutoff was
+          published on time.{coverageNote} Compare it with the baseline and the SMARD forecast.
+        </p>
+      )
+    }
+    return (
+      <p>
+        LightGBM is shown. The backtest figures assume complete inputs and do not describe this
+        forecast. Compare it with the baseline and the SMARD forecast.
+      </p>
+    )
+  }
+  return (
+    <p>
+      The values are LightGBM&apos;s output as computed. This forecast was stored before the
+      pipeline checked whether the model can handle the missing inputs; if a lag or mean other than
+      the load of the previous day was missing, the model read it as zero load and the forecast may
+      come out too low. The backtest figures assume complete inputs and do not apply to it. Compare
+      it with the baseline and the SMARD forecast.
+    </p>
   )
 }
 
 function ForecastView({ forecast }: { forecast: ForecastDay }) {
   const { points } = forecast
+  const served = servedForecast(forecast.runs.lightgbm)
   const build = useCallback(
-    (palette: Palette, layout: ChartLayout) => forecastOption(points, palette, layout),
-    [points],
+    (palette: Palette, layout: ChartLayout) => forecastOption(points, palette, layout, served),
+    [points, served],
   )
-  const arrival = useCallback((palette: Palette) => peakArrival(points, palette), [points])
+  const arrival = useCallback(
+    (palette: Palette) => peakArrival(points, palette, served),
+    [points, served],
+  )
   const hours = points.length
   return (
     <>
       <DegradedNotice forecast={forecast} />
       {/* The legend and, on clock-change days, the note on the dashed line head the chart. */}
       <div className="chart-head">
-        <Legend items={legendItems(hasActuals(points))} label="Lines in the forecast chart" />
+        <Legend
+          items={legendItems(hasActuals(points), served === 'lightgbm')}
+          label="Lines in the forecast chart"
+        />
         {hours === 24 ? null : (
           <p className="clock-change">
             <svg
@@ -279,7 +366,7 @@ function ForecastView({ forecast }: { forecast: ForecastDay }) {
       <Chart
         build={build}
         arrival={arrival}
-        label={`Line chart of the grid load on ${dayShort(forecast.delivery_day)} in GW by local hour: actual, LightGBM model, baseline and SMARD forecast`}
+        label={`Line chart of the grid load on ${dayShort(forecast.delivery_day)} in GW by local hour: ${served === 'lightgbm' ? 'actual, LightGBM model, baseline and SMARD forecast' : 'actual, baseline and SMARD forecast'}`}
         className="chart-forecast"
         dataLabel="Hourly forecast table"
       >

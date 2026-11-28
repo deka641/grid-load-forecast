@@ -83,3 +83,23 @@ def train(matrix: np.ndarray, labels: np.ndarray) -> lgb.Booster:
 
 def predict(booster: lgb.Booster, matrix: np.ndarray) -> np.ndarray:
     return np.asarray(booster.predict(matrix), dtype=np.float64)
+
+
+# Features that are missing in many training rows by design: lag_1d of the hours from
+# 10:00 on is not yet published at the cutoff. LightGBM learns where such a missing value
+# goes. Every other feature is complete in normal operation; where a few training rows
+# miss it (a source gap), the trees barely learn from them.
+ALLOWED_MISSING: tuple[str, ...] = ("lag_1d",)
+
+
+def fallback_features(rows: np.ndarray) -> list[str]:
+    """Features missing in some of ``rows`` other than those in ``ALLOWED_MISSING``.
+
+    For a feature that was never missing in training, LightGBM predicts as if a missing
+    value were 0, which for a load lag or mean is zero load, so the forecast comes out
+    too low. The forecast service serves the baseline when this list is not empty.
+    """
+    missing = np.isnan(rows).any(axis=0)
+    return [
+        name for name, m in zip(FEATURES, missing, strict=True) if m and name not in ALLOWED_MISSING
+    ]

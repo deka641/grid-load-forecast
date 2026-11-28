@@ -315,11 +315,17 @@ export function roundedGwRange(
 }
 
 /**
- * The model peak that the headline names, marked by a dot on the model line. It adds no
- * value of its own, so it carries no label.
+ * The peak that the headline names, marked by a dot on the line of the served forecast
+ * (LightGBM, or the baseline on a day the model was not used). It adds no value of its
+ * own, so it carries no label.
  */
-function peakMark(points: readonly ForecastPoint[], palette: Palette, delay: number) {
-  const peak = forecastPeak(points)
+function peakMark(
+  points: readonly ForecastPoint[],
+  palette: Palette,
+  delay: number,
+  served: ForecastKey,
+) {
+  const peak = forecastPeak(points, served)
   const index = peak === null ? -1 : points.findIndex((p) => p.ts === peak.ts)
   if (peak === null || index < 0) {
     return {}
@@ -333,7 +339,7 @@ function peakMark(points: readonly ForecastPoint[], palette: Palette, delay: num
       symbolSize: 11,
       label: { show: false },
       itemStyle: {
-        color: palette.model,
+        color: LINE_STYLES[served].color(palette),
         borderColor: palette.surface,
         borderWidth: 2,
         ...glow(palette, 12),
@@ -359,6 +365,7 @@ export function forecastOption(
   points: readonly ForecastPoint[],
   palette: Palette,
   layout: ChartLayout = DEFAULT_LAYOUT,
+  served: ForecastKey = 'lightgbm',
 ) {
   const option = base(palette, layout)
   // Draw order: forecasts underneath, the actual on top.
@@ -419,8 +426,13 @@ export function forecastOption(
             palette,
           )
         : {}),
-      ...(s.key === 'lightgbm'
-        ? peakMark(points, palette, DRAW_ORDER.lightgbm * DRAW_STAGGER_MS + DRAW_DURATION_MS)
+      ...(s.key === served
+        ? peakMark(
+            points,
+            palette,
+            DRAW_ORDER.lightgbm * DRAW_STAGGER_MS + DRAW_DURATION_MS,
+            served,
+          )
         : {}),
     })),
   }
@@ -433,8 +445,13 @@ const ARRIVAL_MS = 1200
  * After the draw-in, a single ring opens around the peak dot and fades, so the eye finds the
  * point the headline names. It adds no value and no label, and is never shown without motion.
  */
-export function peakArrival(points: readonly ForecastPoint[], palette: Palette) {
-  const peak = forecastPeak(points)
+export function peakArrival(
+  points: readonly ForecastPoint[],
+  palette: Palette,
+  served: ForecastKey = 'lightgbm',
+) {
+  const peak = forecastPeak(points, served)
+  const color = LINE_STYLES[served].color(palette)
   const index = peak === null ? -1 : points.findIndex((p) => p.ts === peak.ts)
   if (peak === null || index < 0) {
     return null
@@ -456,10 +473,10 @@ export function peakArrival(points: readonly ForecastPoint[], palette: Palette) 
         period: ARRIVAL_MS / 1000,
         scale: 4.5,
         brushType: 'stroke',
-        color: palette.model,
+        color,
       },
       // The same dot as the peak mark below it, so only the ring is new.
-      itemStyle: { color: palette.model, borderColor: palette.surface, borderWidth: 2 },
+      itemStyle: { color, borderColor: palette.surface, borderWidth: 2 },
       tooltip: { show: false },
       data: [[String(index), peak.value / 1000]],
     },

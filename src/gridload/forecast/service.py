@@ -24,6 +24,7 @@ from gridload.forecast.model import (
     BASELINE_NAME,
     MODEL_NAME,
     FeatureStore,
+    fallback_features,
     params_hash,
     predict,
     train,
@@ -138,6 +139,13 @@ def issue_forecast(
     means the newest admissible hour is missing. The run details record ``degraded``
     (true if any check in :func:`degraded_checks` fails, for example a hollowed week
     before the cutoff) and ``degraded_checks``.
+
+    If an input of the delivery day other than ``lag_1d`` is missing (see
+    :func:`fallback_features`), the model run stores no values and its details record
+    ``served_model`` ``baseline_week`` and those inputs in ``fallback_features``: the
+    baseline run is then the forecast of the day. The switch covers the whole day, also
+    when only some hours miss an input, so the day has one served model. Otherwise
+    ``served_model`` is ``lightgbm`` and ``fallback_features`` is empty.
     """
     created = now or datetime.now(UTC)
     load = load_history(con, "load")
@@ -152,8 +160,12 @@ def issue_forecast(
     booster = train(store.matrix[mask], store.labels[mask])
     rows = store.day_mask(delivery_day)
     targets = tz.day_hours(delivery_day)
+    fallback = fallback_features(store.matrix[rows])
+    model_values = predict(booster, store.matrix[rows])
+    if fallback:
+        model_values = np.full(len(targets), np.nan)
     forecasts = {
-        MODEL_NAME: predict(booster, store.matrix[rows]),
+        MODEL_NAME: model_values,
         BASELINE_NAME: baseline_week(load, delivery_day),
     }
     details = {
@@ -163,6 +175,8 @@ def issue_forecast(
         "params_hash": params_hash(),
         "degraded": bool(checks),
         "degraded_checks": checks,
+        "served_model": BASELINE_NAME if fallback else MODEL_NAME,
+        "fallback_features": fallback,
     }
     run_ids = {model: uuid.uuid4().hex for model in forecasts}
     con.execute("BEGIN")

@@ -18,6 +18,7 @@ All commands that write need exclusive access to the warehouse. While the hourly
 | Script | Purpose |
 |---|---|
 | `scripts/backtest.py [--days N] [--last-day YYYY-MM-DD] [--warehouse PATH] [--out DIR] [--rows PATH]` | Backtest on the local warehouse (default `data/warehouse.duckdb`); writes `backtest.json` and `backtest.md` with a fingerprint of the input data to `--out` (default `reports/`), and the scored hours to `--rows` (default `data/backtest_rows.csv`) for `scripts/crosscheck_metrics.py` |
+| `scripts/stall_replay.py --last-day YYYY-MM-DD [--days N] [--stall-hours H ...] [--warehouse PATH]` | Removes the load of the given hours before each cutoff of the last `--days` delivery days (default 31; stalls default 3 and 23 hours) and prints MAPE and bias of LightGBM with complete and with stalled inputs, of the forecast the pipeline serves, and of the baseline; one model trained before the window, so indicative |
 | `scripts/crosscheck_metrics.py` | Recomputes MAE and MAPE of the backtest report with scikit-learn in a separate environment, and the error distribution with the standard library |
 | `scripts/record_fixtures.py` | Records the SMARD responses used as test fixtures |
 | `scripts/smoke.py` | Live check against SMARD (`make smoke`) |

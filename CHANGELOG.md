@@ -10,15 +10,20 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 - The dashboard section on accuracy shows how far the misses go for the model, the baseline and the SMARD forecast: the bias, the error that 19 hours out of 20 stay within, the largest miss and the share of hours more than 5 % off. A short reading says what margin to allow when the forecast is used as a reference, and that the figures cover one backtest period. A backtest stored before this version is recomputed by the first pipeline run after the update, so the spread appears without waiting for the weekly refresh.
 - `GET /api/v1/backtest/metrics` returns the same figures per model in the new field `error_distribution`, computed like the error distribution of the backtest report. It is `null` for a backtest stored before this version.
+- Forecast runs in `/forecasts` and the last forecast in `/status` carry `served_model`: which values are the forecast of the day.
+- `scripts/stall_replay.py` replays a stall of the SMARD load before the cutoff and scores the forecast it leaves.
 
 ### Changed
 
 - The warehouse moves to schema version 2 on the first start (a new table for the error distribution; existing tables are unchanged). [Operate the pipeline](docs/how-to/operate.md) describes how to undo it.
+- The degraded notice on the dashboard says what the missing inputs mean for the values shown: that the baseline is shown in place of LightGBM, or, when LightGBM was kept with only the previous day's load missing, how much its error grew in a replay of short stalls (indicative figures, from one model trained before the replayed days). The previous text only said the forecast may be less accurate than the backtest suggests.
+- The forecast explanation states that the backtest assumes SMARD published every hour up to the cutoff on time.
 
 ### Fixed
 
 - When the list of forecast days failed together with other sections, the dashboard showed two Retry controls. The shared error notice now names the list of forecast days too, and its one Retry reloads everything that failed. A failure of the day list alone keeps its own note.
 - `gridload backtest --days` and `scripts/backtest.py --days` ended with a traceback for very large values. Both now reject windows longer than 36500 days with a clear message and exit code 2 before anything is written; `gridload backtest` also exits with 2 instead of 1 for windows shorter than seven days.
+- When the load stalled for more than six hours before the cutoff, or an input other than the previous day's load had a gap, including an isolated gap in older history, the forecast read the missing inputs as zero load and came out too low: in a replay of a 23 hour stall over 31 days (indicative, one model trained before the replayed days) it was on average 3.5 GW too low and worse than the baseline on 28 of 31 days. In that case the pipeline now serves the baseline (same hour last week) instead, and the dashboard names it in the headline, the chart and the notice.
 
 ## [0.1.3] - 2026-11-24
 

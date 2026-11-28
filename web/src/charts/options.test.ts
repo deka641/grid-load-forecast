@@ -433,6 +433,16 @@ describe('forecast chart finish', () => {
     expect(peakArrival([], palette)).toBeNull()
   })
 
+  it('marks the baseline peak on a day the baseline is served', () => {
+    const points = forecast('2026-11-20').points.map((p) => ({ ...p, lightgbm: null }))
+    const option = forecastOption(points, palette, undefined, 'baseline_week') as unknown as Finish
+    const marked = option.series.filter((s) => s.markPoint)
+    expect(marked.map((s) => s.name)).toEqual(['Baseline (same hour last week)'])
+    const arrival = peakArrival(points, palette, 'baseline_week')
+    expect(arrival?.series.data).toEqual([marked[0]?.markPoint?.data[0]?.coord])
+    expect(peakArrival(points, palette)).toBeNull()
+  })
+
   it('rounds the value axis to whole 5 GW steps around all lines', () => {
     const points = forecast('2026-11-20').points
     const option = forecastOption(points, palette) as unknown as Finish

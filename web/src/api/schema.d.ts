@@ -315,7 +315,7 @@ export interface components {
             baseline_week: number | null;
             /**
              * Lightgbm
-             * @description LightGBM forecast, MWh per hour; null where none is stored
+             * @description LightGBM forecast, MWh per hour; null where none is stored, and for every hour of a day whose lightgbm run has served_model baseline_week
              */
             lightgbm: number | null;
             /**
@@ -356,6 +356,11 @@ export interface components {
             issued_at: string;
             /** Run Id */
             run_id: string;
+            /**
+             * Served Model
+             * @description Which values are the forecast of the day: lightgbm, or baseline_week when LightGBM was not used because an input other than lag_1d was missing at issue time (LightGBM has learned missing values only for lag_1d and would read it as zero load). The lightgbm values of the day are then null. Null for baseline runs and runs stored before this was recorded
+             */
+            served_model?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -397,6 +402,11 @@ export interface components {
             issued_at: string;
             /** Model */
             model: string;
+            /**
+             * Served Model
+             * @description Which values are the forecast of the day: lightgbm, or baseline_week when LightGBM was not used because an input other than lag_1d was missing at issue time (LightGBM has learned missing values only for lag_1d and would read it as zero load). The lightgbm values of the day are then null. Null for baseline runs and runs stored before this was recorded
+             */
+            served_model?: string | null;
         };
         /** LoadRunInfo */
         LoadRunInfo: {

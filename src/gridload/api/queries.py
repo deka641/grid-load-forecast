@@ -117,6 +117,16 @@ def assessment(details: str | None) -> tuple[bool | None, list[str] | None]:
     )
 
 
+def served_model(details: str | None) -> str | None:
+    """``served_model`` from the JSON details of a forecast run, or None if not recorded."""
+    try:
+        parsed = json.loads(details) if details is not None else None
+    except ValueError:
+        return None
+    value = parsed.get("served_model") if isinstance(parsed, dict) else None
+    return value if isinstance(value, str) else None
+
+
 def latest_forecast_day(cur: duckdb.DuckDBPyConnection) -> date | None:
     row = cur.execute(
         "SELECT max(delivery_day) FROM forecast_runs WHERE model = ?", [PRIMARY_MODEL]
@@ -192,6 +202,7 @@ def _run_info(
         created_at=to_local(created),
         degraded=degraded,
         degraded_checks=checks,
+        served_model=served_model(details),
     )
 
 
@@ -324,6 +335,7 @@ def last_forecast(cur: duckdb.DuckDBPyConnection) -> LastForecast | None:
         issued_at=to_local(issued_at),
         degraded=degraded,
         degraded_checks=checks,
+        served_model=served_model(details),
     )
 
 

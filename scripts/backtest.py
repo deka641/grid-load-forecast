@@ -3,8 +3,9 @@
 Usage: ``uv run python scripts/backtest.py [--days 365] [--last-day YYYY-MM-DD]
 [--warehouse data/warehouse.duckdb]``
 
-Writes ``reports/backtest.json`` and ``reports/backtest.md`` (committed, the only
-source for error values quoted in the documentation) and the scored rows to
+Writes ``reports/backtest.json`` and ``reports/backtest.md`` (committed, the source for
+error values quoted in the documentation apart from the stall figures of
+``scripts/stall_replay.py``) and the scored rows to
 ``data/backtest_rows.csv`` for the independent metric cross-check in
 ``scripts/crosscheck_metrics.py``. The warehouse is opened read-only. Without
 ``--last-day`` the window ends at the last complete day of load data. The reports

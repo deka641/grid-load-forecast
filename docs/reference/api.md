@@ -28,7 +28,7 @@ Every run in `runs` of `/forecasts` carries two times. `issued_at` is the foreca
 
 ## Degraded forecasts
 
-Every run in `runs` of `/forecasts` and the `last_forecast` of `/status` carry `degraded` and `degraded_checks`. A LightGBM forecast is degraded when some of its inputs were missing at the cutoff; it is still published, but its error is likely larger than the backtest suggests. `degraded_checks` names the failed checks:
+Every run in `runs` of `/forecasts` and the `last_forecast` of `/status` carry `degraded`, `degraded_checks` and `served_model`. A LightGBM forecast is degraded when some of its inputs were missing at the cutoff. The backtest figures assume complete inputs, so they do not describe a degraded forecast. `degraded_checks` names the failed checks:
 
 | Check | Fails when |
 |---|---|
@@ -38,6 +38,10 @@ Every run in `runs` of `/forecasts` and the `last_forecast` of `/status` carry `
 | `coverage_168h` | fewer than 90 % of the 168 hours before the cutoff are present |
 
 `degraded` is `true` if any check failed and `false` with an empty `degraded_checks` if all passed. Both are `null` when the run was not assessed: baseline runs (`baseline_week`) and runs stored before the assessment was recorded. A client should treat `null` as unknown, not as a complete forecast.
+
+`served_model` says which values are the forecast of the day. It is `lightgbm` when the model run stores LightGBM values. It is `baseline_week` when LightGBM was not used: an input other than `lag_1d` was missing, and LightGBM would have read it as zero load. Only `lag_1d` is missing in training by design (from 10:00 on it is not yet published at the cutoff), so the model has learned how to treat it; every other input is complete in normal operation. A gap in any other lag or mean, also an isolated one in older history, or a newest load value more than six hours older than the cutoff, makes the pipeline serve the baseline. The switch applies to the whole day, also when only some hours miss an input: a deliberate trade-off, so that one model stands behind every value of the day, at the cost of LightGBM values for the hours that had all inputs. The `lightgbm` values of that day are then `null` in every point, and `baseline_week` holds the forecast; if the load of seven days earlier is missing too, the baseline has no value for those hours either. `served_model` is `null` for baseline runs and for runs stored before it was recorded; such a degraded run may hold LightGBM values that read missing inputs as zero load.
+
+What this means, from a replay of load stalls before the cutoff (`scripts/stall_replay.py --last-day 2026-11-19 --stall-hours 1 3 6 7 12 23`, 31 delivery days, one model trained up to 18 Oct 2026, so the figures are indicative): with complete inputs LightGBM had a MAPE of 2.58 %, the baseline 3.78 %. After a stall of 1 to 6 hours only `cutoff_hour_missing` and `lag_1d` fail, LightGBM stays in use, and its MAPE was 2.72 % to 3.73 %. After a stall of 7 or 12 hours the baseline is served; LightGBM would have been about level with it (MAPE 3.86 % and 3.76 %, against 3.78 %, but with a larger bias of -1,714 and -1,475 MWh per hour against -900). The benefit of the switch lies with long stalls: after 23 hours, close to the stall of about a day before the forecast for 25 November 2026, LightGBM read the missing inputs as zero: MAPE 6.25 %, on average 3,466 MWh per hour too low, worse than the baseline on 28 of 31 days. The pipeline serves the baseline in that case (3.78 %). The baseline uses the load of seven days earlier, which a stall of less than a day does not touch, so its backtest figures apply to it.
 
 ## Limits and errors
 

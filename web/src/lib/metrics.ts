@@ -35,14 +35,21 @@ function score(points: readonly ForecastPoint[], key: ForecastKey): DayError | n
  * MAPE in percent for one delivery day, scored like the backtest (metrics_for in
  * src/gridload/forecast/backtest.py): LightGBM and the baseline on hours with an actual
  * and both predictions, the SMARD forecast on the subset of those with a SMARD value.
- * Hours with a zero actual are skipped because MAPE is undefined for them.
+ * Hours with a zero actual are skipped because MAPE is undefined for them. On a day
+ * without any LightGBM value (the baseline was served instead), the baseline and the
+ * SMARD forecast are scored on the hours with an actual and a baseline value.
  */
 export function dayErrors(points: readonly ForecastPoint[]): DayErrors {
+  const withModel = points.some((p) => p.lightgbm !== null)
   const primary = points.filter(
-    (p) => p.actual !== null && p.actual !== 0 && p.lightgbm !== null && p.baseline_week !== null,
+    (p) =>
+      p.actual !== null &&
+      p.actual !== 0 &&
+      (p.lightgbm !== null || !withModel) &&
+      p.baseline_week !== null,
   )
   return {
-    lightgbm: score(primary, 'lightgbm'),
+    lightgbm: withModel ? score(primary, 'lightgbm') : null,
     baseline_week: score(primary, 'baseline_week'),
     tso: score(
       primary.filter((p) => p.tso !== null),
@@ -60,12 +67,16 @@ export interface Peak {
   ts: string
 }
 
-/** The highest LightGBM value of the day; the first one wins on ties. */
-export function forecastPeak(points: readonly ForecastPoint[]): Peak | null {
+/** The highest value of the day of one forecast (LightGBM by default); the first one wins on ties. */
+export function forecastPeak(
+  points: readonly ForecastPoint[],
+  key: ForecastKey = 'lightgbm',
+): Peak | null {
   let peak: Peak | null = null
   for (const point of points) {
-    if (point.lightgbm !== null && (peak === null || point.lightgbm > peak.value)) {
-      peak = { value: point.lightgbm, ts: point.ts }
+    const value = point[key]
+    if (value !== null && (peak === null || value > peak.value)) {
+      peak = { value, ts: point.ts }
     }
   }
   return peak
@@ -78,22 +89,33 @@ export interface HeadlineParts {
   figure: string | null
 }
 
+/**
+ * The headline names the peak of the served forecast: LightGBM, or the baseline when the
+ * model run says LightGBM was not used for the day (served_model baseline_week).
+ */
 export function headlineParts(
   deliveryDay: string,
   points: readonly ForecastPoint[],
+  served: ForecastKey = 'lightgbm',
 ): HeadlineParts {
-  const peak = forecastPeak(points)
+  const peak = forecastPeak(points, served)
   const day = dayLong(deliveryDay)
   if (peak === null) {
     return { lead: `No model forecast for ${day}`, figure: null }
   }
   // A repeated hour (02:00 on the autumn clock-change day) is named with its offset.
   const at = hourLabels(points.map((p) => p.ts))[points.findIndex((p) => p.ts === peak.ts)] ?? ''
-  return { lead: `Forecast peak for ${day}:`, figure: `${formatGW(peak.value)} at ${at}` }
+  const lead =
+    served === 'baseline_week' ? `Baseline peak for ${day}:` : `Forecast peak for ${day}:`
+  return { lead, figure: `${formatGW(peak.value)} at ${at}` }
 }
 
-export function headline(deliveryDay: string, points: readonly ForecastPoint[]): string {
-  const { lead, figure } = headlineParts(deliveryDay, points)
+export function headline(
+  deliveryDay: string,
+  points: readonly ForecastPoint[],
+  served: ForecastKey = 'lightgbm',
+): string {
+  const { lead, figure } = headlineParts(deliveryDay, points, served)
   return figure === null ? lead : `${lead} ${figure}`
 }
 
