@@ -213,6 +213,20 @@ def test_backtest_cli_rejects_long_window_before_writing(
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize("days", [10**9, 99999999999])
+def test_backtest_cli_rejects_overflowing_window_on_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], days: int
+) -> None:
+    settings = _settings_with_warehouse(tmp_path, FIRST, LAST)
+    monkeypatch.setenv("GRIDLOAD_DATA_DIR", str(tmp_path))
+    assert cli.main(["backtest", "--days", str(days)]) == 2
+    assert f"--days must be at most {MAX_BACKTEST_DAYS}, got {days}" in capsys.readouterr().err
+    assert jobs.backtest(settings, days=days).startswith("error: --days must be at most")
+    assert not settings.serving_path.exists()
+    with connect(settings.warehouse_path) as con:
+        assert con.execute("SELECT count(*) FROM backtest_runs").fetchone() == (0,)
+
+
 def test_backtest_days_bounds() -> None:
     assert check_backtest_days(MIN_BACKTEST_DAYS) == MIN_BACKTEST_DAYS
     assert check_backtest_days(MAX_BACKTEST_DAYS) == MAX_BACKTEST_DAYS
