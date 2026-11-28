@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 
 import type { ForecastDay, ForecastPoint } from '../api/client'
+import { useSharedReason } from '../api/failures'
 import { useBacktest, useForecast, useForecastDays } from '../api/queries'
 import { Chart } from '../charts/LazyChart'
 import { FORECAST_SERIES, LINE_STYLES, forecastOption, peakArrival } from '../charts/options'
@@ -14,7 +15,7 @@ import { addDays, dayShort, offsetLabel, wallClock } from '../lib/time'
 import { KeyFigures } from './KeyFigures'
 import { Legend } from './Legend'
 import { ControlsSkeleton, HeroSkeleton, Loading, QueryProblem } from './Notice'
-import { NO_FORECAST, noForecastFor } from './messages'
+import { NO_FORECAST, describeError, noForecastFor } from './messages'
 
 function legendItems(withActual: boolean) {
   return FORECAST_SERIES.map((s) => ({
@@ -299,6 +300,8 @@ export function ForecastSection() {
   const forecast = useForecast(requested, day !== undefined || !days.isPending)
   // The same query as the backtest section, so this needs no request of its own.
   const backtest = useBacktest(true)
+  // A failure that the page reports once for several sections keeps its Retry there.
+  const shared = useSharedReason()
 
   let body
   if (forecast.isPending) {
@@ -341,7 +344,11 @@ export function ForecastSection() {
         ) : days.isPending ? (
           <ControlsSkeleton />
         ) : null}
-        {days.isError ? (
+        {days.isError && describeError(days.error) === shared ? (
+          <p className="inline-note">
+            The list of forecast days could not be loaded; see the notice above.
+          </p>
+        ) : days.isError ? (
           <p className="inline-note">
             The list of forecast days could not be loaded.{' '}
             <button type="button" className="link-button" onClick={() => void days.refetch()}>

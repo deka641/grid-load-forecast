@@ -6,6 +6,10 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 ## [Unreleased]
 
+### Fixed
+
+- When the list of forecast days failed together with other sections, the dashboard showed two Retry controls. The shared error notice now names the list of forecast days too, and its one Retry reloads everything that failed. A failure of the day list alone keeps its own note.
+
 ## [0.1.3] - 2026-11-24
 
 ### Added
