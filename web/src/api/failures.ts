@@ -8,6 +8,7 @@ import { isApiError, isNoData } from './client'
 /** What each section calls its data in an error message, in page order. */
 const SECTIONS: readonly { key: string; what: string }[] = [
   { key: 'forecast', what: 'the forecast' },
+  { key: 'forecast-days', what: 'the list of forecast days' },
   { key: 'backtest', what: 'the backtest' },
   { key: 'series', what: 'the series list' },
   { key: 'actuals', what: 'the generation data' },
