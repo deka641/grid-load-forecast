@@ -11,8 +11,9 @@ from fastapi.testclient import TestClient
 
 from gridload import timezones as tz
 from gridload.api.app import create_app
-from gridload.api.queries import assessment
+from gridload.api.queries import assessment, served_model
 from gridload.config import Settings
+from gridload.forecast import calendar as cal
 from gridload.forecast import service
 from gridload.pipeline import snapshot
 from gridload.pipeline.db import migrate
@@ -84,9 +85,9 @@ def test_run_without_assessment_is_null(tmp_path: Path) -> None:
     con.execute("INSERT INTO forecasts VALUES ('old', ?, 1.0)", [tz.local_midnight(DAY)])
     client = _client(con, tmp_path)
     run = client.get("/api/v1/forecasts").json()["runs"]["lightgbm"]
-    assert (run["degraded"], run["degraded_checks"]) == (None, None)
+    assert (run["degraded"], run["degraded_checks"], run["served_model"]) == (None, None, None)
     last = client.get("/api/v1/status").json()["last_forecast"]
-    assert (last["degraded"], last["degraded_checks"]) == (None, None)
+    assert (last["degraded"], last["degraded_checks"], last["served_model"]) == (None, None, None)
 
 
 def test_status_reports_the_run_that_forecasts_shows(tmp_path: Path) -> None:
@@ -135,3 +136,45 @@ def test_assessment_of_stored_details(
     details: str | None, expected: tuple[bool | None, list[str] | None]
 ) -> None:
     assert assessment(details) == expected
+
+
+def test_baseline_fallback_reaches_forecasts_and_status(tmp_path: Path) -> None:
+    con = synthetic.warehouse(date(2025, 1, 1), DAY)
+    # No load in the 23 hours before the cutoff: LightGBM is not used for the day.
+    con.execute(
+        "DELETE FROM observations WHERE series_key = 'load' AND ts_utc >= ?",
+        [cal.cutoff_for(DAY) - timedelta(hours=23)],
+    )
+    assert service.issue_forecast(con, DAY, degraded=True) is not None
+    client = _client(con, tmp_path)
+    body = client.get("/api/v1/forecasts", params={"delivery_day": DAY.isoformat()}).json()
+    assert body["runs"]["lightgbm"]["served_model"] == "baseline_week"
+    assert body["runs"]["baseline_week"]["served_model"] is None
+    assert all(p["lightgbm"] is None for p in body["points"])
+    assert all(p["baseline_week"] is not None for p in body["points"])
+    last = client.get("/api/v1/status").json()["last_forecast"]
+    assert (last["model"], last["served_model"]) == ("lightgbm", "baseline_week")
+
+
+def test_complete_forecast_serves_lightgbm(tmp_path: Path) -> None:
+    con = synthetic.warehouse(date(2025, 1, 1), DAY)
+    assert service.issue_forecast(con, DAY) is not None
+    client = _client(con, tmp_path)
+    runs = client.get("/api/v1/forecasts", params={"delivery_day": DAY.isoformat()}).json()["runs"]
+    assert runs["lightgbm"]["served_model"] == "lightgbm"
+    assert client.get("/api/v1/status").json()["last_forecast"]["served_model"] == "lightgbm"
+
+
+@pytest.mark.parametrize(
+    ("details", "expected"),
+    [
+        (None, None),
+        ("not json", None),
+        ("[1]", None),
+        ('{"degraded": true}', None),
+        ('{"served_model": 1}', None),
+        ('{"served_model": "baseline_week"}', "baseline_week"),
+    ],
+)
+def test_served_model_from_details(details: str | None, expected: str | None) -> None:
+    assert served_model(details) == expected

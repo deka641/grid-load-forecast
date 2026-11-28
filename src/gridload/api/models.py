@@ -63,7 +63,10 @@ class Actuals(BaseModel):
 class ForecastPoint(BaseModel):
     ts: datetime = Field(description="Start of the delivery hour, Europe/Berlin offset")
     lightgbm: float | None = Field(
-        description="LightGBM forecast, MWh per hour; null where none is stored"
+        description=(
+            "LightGBM forecast, MWh per hour; null where none is stored, and for every hour "
+            "of a day whose lightgbm run has served_model baseline_week"
+        )
     )
     baseline_week: float | None = Field(
         description=(
@@ -98,6 +101,13 @@ DEGRADED_CHECKS = (
     "present); empty if none failed, null if the run was not assessed"
 )
 
+SERVED_MODEL = (
+    "Which values are the forecast of the day: lightgbm, or baseline_week when LightGBM was "
+    "not used because an input was missing at issue time that is never missing in its "
+    "training data (LightGBM would read it as zero load). The lightgbm values of the day "
+    "are then null. Null for baseline runs and runs stored before this was recorded"
+)
+
 
 ISSUED_AT = (
     "Forecast origin: 12:00 Europe/Berlin on the day before delivery. The forecast uses only "
@@ -118,6 +128,7 @@ class ForecastRunInfo(BaseModel):
     created_at: datetime = Field(description=CREATED_AT)
     degraded: bool | None = Field(default=None, description=DEGRADED)
     degraded_checks: list[str] | None = Field(default=None, description=DEGRADED_CHECKS)
+    served_model: str | None = Field(default=None, description=SERVED_MODEL)
 
 
 class ForecastDay(BaseModel):
@@ -178,6 +189,7 @@ class LastForecast(BaseModel):
     issued_at: datetime = Field(description=ISSUED_AT)
     degraded: bool | None = Field(default=None, description=DEGRADED)
     degraded_checks: list[str] | None = Field(default=None, description=DEGRADED_CHECKS)
+    served_model: str | None = Field(default=None, description=SERVED_MODEL)
 
 
 class Status(BaseModel):
