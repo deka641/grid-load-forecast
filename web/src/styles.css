@@ -1417,6 +1417,19 @@ tr.narrow-only {
   height: 260px;
 }
 
+.skeleton-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* The error spread below the backtest table, after its heading. */
+.skeleton-spread {
+  max-width: 760px;
+  height: 210px;
+  margin-top: 64px;
+}
+
 /* While the status loads, each section is drawn as it will appear, below its heavy rule. */
 .skeleton-section {
   margin-top: 40px;
