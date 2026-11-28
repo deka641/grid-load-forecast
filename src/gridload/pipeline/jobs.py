@@ -83,10 +83,11 @@ def load(
 
     The load run gets its final status and ``finished_at`` once the follow-up steps
     are done, just before the snapshot that contains it is published. A failed
-    follow-up step (forecast, backtest) marks the run partial; a failed checkpoint
-    or publish marks it failed. The heartbeat records a success for ``ok`` and
-    ``partial``, so a withdrawal reported for a series other than the grid load
-    (see :mod:`gridload.pipeline.ingest`) does not make the pipeline unhealthy.
+    follow-up step (forecast, backtest) is logged as an error of the run and marks
+    the run partial; a failed checkpoint or publish marks it failed. The heartbeat
+    records a success for ``ok`` and ``partial``, so a withdrawal reported for a
+    series other than the grid load (see :mod:`gridload.pipeline.ingest`) does not
+    make the pipeline unhealthy.
     """
     series = select(keys, include_prices=settings.include_prices)
     excluded = [] if settings.include_prices else price_keys()
@@ -105,7 +106,8 @@ def load(
                 failed_steps = [] if post_ingest is None else post_ingest(con, settings, beat)
                 if failed_steps:
                     # Data is published, but a follow-up step failed: make that visible.
-                    result.errors.extend(f"step failed: {name}" for name in failed_steps)
+                    for name in failed_steps:
+                        ingestor.log_run_error(result, f"step failed: {name}")
                     if result.status == "ok":
                         result.status = "partial"
                 ingestor.finish(result.run_id, result.status)

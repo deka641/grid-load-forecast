@@ -61,9 +61,21 @@ The command needs the warehouse exclusively; if the hourly run is active, wait u
 
 A run stored before schema version 2 has no error distribution. The pipeline treats such a run as due and recomputes the backtest with its first run after the update (at most one attempt a day, like the weekly refresh); until then the dashboard says that the spread follows with the next backtest. This command fills the distribution at once.
 
+## Undo schema version 3
+
+Schema version 3 allows `load_log.series_key` to be NULL, for errors of a run that belong to no series (a failed follow-up step, a source that stopped answering). It adds no column, so the code before it keeps working on a migrated warehouse: it reads the schema version as current and writes the same rows as before. To return a warehouse to version 2, stop the stack, keep a copy of `warehouse.duckdb`, and run:
+
+```sql
+DELETE FROM load_log WHERE series_key IS NULL;
+ALTER TABLE load_log ALTER COLUMN series_key SET NOT NULL;
+DELETE FROM schema_version WHERE version = 3;
+```
+
+This removes only the log rows of run errors without a series. The next start of the current code applies the migration again.
+
 ## Undo schema version 2
 
-Schema version 2 adds the table `backtest_errors` and changes no existing table, so the code before it keeps working on a migrated warehouse. To return a warehouse to version 1, stop the stack, keep a copy of `warehouse.duckdb`, and run these statements on it (for example with the DuckDB command line, or `duckdb.connect("warehouse.duckdb")` in Python):
+Undo schema version 3 first. Schema version 2 adds the table `backtest_errors` and changes no existing table, so the code before it keeps working on a migrated warehouse. To return a warehouse to version 1, stop the stack, keep a copy of `warehouse.duckdb`, and run these statements on it (for example with the DuckDB command line, or `duckdb.connect("warehouse.duckdb")` in Python):
 
 ```sql
 DROP TABLE backtest_errors;

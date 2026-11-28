@@ -650,6 +650,13 @@ def test_run_stops_when_the_source_is_down(con: duckdb.DuckDBPyConnection) -> No
     assert result.status == "failed"
     assert "source unavailable" in result.errors[-1]
     assert len(fake.requests) == 5
+    # Logged as an error of the run itself, so the snapshot and the API report it.
+    row = con.execute(
+        "SELECT status, message FROM load_log WHERE series_key IS NULL AND chunk_ts IS NULL"
+    ).fetchone()
+    assert row is not None
+    assert row[0] == "error"
+    assert row[1].startswith("source unavailable")
 
 
 def test_stale_running_rows_are_marked_aborted(

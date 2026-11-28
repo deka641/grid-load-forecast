@@ -140,7 +140,7 @@ class Ingestor:
             crashed = False
         except SourceUnavailableError as exc:
             crashed = False
-            result.errors.append(str(exc))
+            self.log_run_error(result, str(exc))
             result.recent_errors += 1
         finally:
             if crashed or result.recent_errors:
@@ -150,6 +150,11 @@ class Ingestor:
             if finish or crashed:
                 self.finish(result.run_id, result.status)
         return result
+
+    def log_run_error(self, result: RunResult, message: str) -> None:
+        """Record an error of the run itself, such as a failed follow-up step."""
+        result.errors.append(message)
+        self._log(result.run_id, None, None, status="error", rows=0, message=message)
 
     def finish(self, run_id: str, status: str) -> None:
         """Set the final status of a run (also used when a later step fails)."""
@@ -402,7 +407,7 @@ class Ingestor:
     def _log(
         self,
         run_id: str,
-        series: Series,
+        series: Series | None,
         chunk_ts: int | None,
         *,
         status: str,
@@ -413,7 +418,7 @@ class Ingestor:
             "INSERT INTO load_log VALUES (?, ?, ?, ?, ?, ?, ?)",
             [
                 run_id,
-                series.key,
+                None if series is None else series.key,
                 None if chunk_ts is None else ms_to_datetime(chunk_ts),
                 status,
                 rows,
