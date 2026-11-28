@@ -59,6 +59,19 @@ docker compose exec pipeline gridload backtest --days 365
 
 The command needs the warehouse exclusively; if the hourly run is active, wait until it has finished.
 
+A run stored before schema version 2 has no error distribution, and the dashboard says so until the next backtest. The pipeline refreshes the backtest when the stored one is older than seven days; this command fills the distribution at once.
+
+## Undo schema version 2
+
+Schema version 2 adds the table `backtest_errors` and changes no existing table, so the code before it keeps working on a migrated warehouse. To return a warehouse to version 1, stop the stack, keep a copy of `warehouse.duckdb`, and run these statements on it (for example with the DuckDB command line, or `duckdb.connect("warehouse.duckdb")` in Python):
+
+```sql
+DROP TABLE backtest_errors;
+DELETE FROM schema_version WHERE version = 2;
+```
+
+The next start of the current code applies the migration again with an empty table.
+
 ## Copy the data out of the container
 
 ```bash

@@ -14,13 +14,17 @@ All timestamps in responses are ISO 8601 with the Europe/Berlin offset (`+01:00`
 | `GET /actuals` | Observed values for one or more series | `series` (comma-separated keys, at most 20), `start` and `end` (local days `YYYY-MM-DD`, inclusive), `resolution` (`hour`, default, or `quarterhour`) |
 | `GET /forecasts` | Hourly LightGBM forecast, baseline, SMARD forecast and actual load for one delivery day | `delivery_day` (local day; default: newest day with a LightGBM forecast) |
 | `GET /forecasts/days` | Delivery days that have forecasts, newest first | `limit` (1 to 5000, default 400) |
-| `GET /backtest/metrics` | Newest stored backtest: period, configuration and metrics per model and scope | none |
+| `GET /backtest/metrics` | Newest stored backtest: period, configuration, metrics per model and scope, and the error distribution per model | none |
 
 Paths are matched exactly: a path with a trailing slash, such as `/api/v1/series/`, returns 404 instead of a redirect. Query parameters that an endpoint does not define are ignored.
 
 ## Forecast times
 
 Every run in `runs` of `/forecasts` carries two times. `issued_at` is the forecast origin, 12:00 Europe/Berlin on the day before delivery; it is the same for every run of a delivery day and does not say when the forecast became available. `created_at` is when the pipeline computed the forecast. Scheduled runs start at minute 5 of every hour, and the forecast is computed by the first run from 12:00 that finds the load up to 10:00 loaded; if that hour is still missing, from 20:00 on with the values available up to 10:00, provided at least one load value falls in the 24 hours before 10:00 (the forecast is then marked as degraded). The forecast reaches the API with the snapshot that this run publishes at its end.
+
+## Backtest error distribution
+
+`error_distribution` in `/backtest/metrics` holds, per model (`lightgbm`, `baseline_week`, `tso`), how the hourly error is spread over the hours of the model's `overall` metrics: `bias_mwh` (mean of forecast minus actual, positive means too high), `p95_abs_error_mwh` (95 % of the hours miss by at most this much), `max_abs_error_mwh` (largest miss), all in MWh per hour, `hours_above_5_percent` (percent of hours whose absolute error is more than 5 % of the actual load) and `n` (hours). The values are computed by the same function as the error distribution of the backtest report and are not rounded. A model without scored hours is missing. The field is `null` for a run stored before the distribution was recorded (schema version 1) and for a snapshot published by such a pipeline; the next backtest run fills it.
 
 ## Degraded forecasts
 
