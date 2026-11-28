@@ -549,7 +549,8 @@ def test_trailing_nulls_are_pending_shortly_after_the_week_and_a_gap_later(
     name = chunk_name(LOAD, REGULAR)
     fake.use_index(LOAD, [REGULAR, recorded_chunks(LOAD)[-1]])
     fake.override(name, _with_trailing_nulls(name, 668))
-    cases = ((2, None, "ok"), (8, "source gap: 4 quarter hours missing, first at ", "partial"))
+    # A gap is the source's state: a warning that leaves the status alone.
+    cases = ((2, None, "ok"), (8, "source gap: 4 quarter hours missing, first at ", "ok"))
     for hours_after, message, status in cases:
         connection = duckdb.connect()
         connection.execute("SET TimeZone = 'UTC'")
@@ -561,6 +562,8 @@ def test_trailing_nulls_are_pending_shortly_after_the_week_and_a_gap_later(
 
         result = Ingestor(connection, fake.client(), clock=clock).run([LOAD], mode="backfill")
         assert result.status == status
+        assert result.errors == []
+        assert len(result.warnings) == (0 if message is None else 1)
         row = connection.execute(
             "SELECT message FROM load_log WHERE epoch_ms(chunk_ts) = ?", [REGULAR]
         ).fetchone()
@@ -753,6 +756,27 @@ def test_recent_gap_is_logged_as_warning(fake: FakeSmard) -> None:
     )
     rows = connection.execute("SELECT status FROM load_log WHERE status = 'warning'").fetchall()
     assert rows == [("warning",)]
+    connection.close()
+
+
+def test_recent_gap_alone_keeps_the_run_ok(fake: FakeSmard) -> None:
+    week_end = datetime.fromtimestamp(chunk_end_ms(REGULAR) / 1000, UTC)
+    name = chunk_name(LOAD, REGULAR)
+    fake.use_index(LOAD, [REGULAR, recorded_chunks(LOAD)[-1]])
+    fake.override(name, _with_trailing_nulls(name, 668))
+    connection = duckdb.connect()
+    connection.execute("SET TimeZone = 'UTC'")
+    migrate(connection)
+    # The week ended two days ago: inside the seven days in which a gap is reported.
+    result = Ingestor(connection, fake.client(), clock=_clock_at(week_end + timedelta(days=2))).run(
+        [LOAD], mode="backfill"
+    )
+    assert result.status == "ok"
+    assert result.errors == []
+    assert result.warnings == [
+        "load: source gap: 4 quarter hours missing, first at 2026-11-15T22:00:00+00:00"
+    ]
+    assert connection.execute("SELECT status FROM load_runs").fetchall() == [("ok",)]
     connection.close()
 
 

@@ -128,7 +128,7 @@ def load(
 
 
 def status(settings: Settings) -> dict[str, Any]:
-    """Summarise the published snapshot: last runs, per-series coverage, recent errors.
+    """Summarise the published snapshot: last runs, coverage per series, issues of the last run.
 
     Reads ``serving.duckdb`` read-only, so it works while the pipeline is writing.
     """
@@ -146,10 +146,11 @@ def status(settings: Settings) -> dict[str, Any]:
             "SELECT series_key, min(ts_utc), max(ts_utc), count(*) FROM observations "
             "GROUP BY series_key ORDER BY series_key"
         ).fetchall()
-        errors = con.execute(
-            "SELECT series_key, chunk_ts, message FROM load_log "
+        issues = con.execute(
+            "SELECT status, series_key, chunk_ts, message FROM load_log "
             "WHERE status IN ('error', 'warning') "
-            "AND run_id = (SELECT run_id FROM load_runs ORDER BY started_at DESC LIMIT 1)"
+            "AND run_id = (SELECT run_id FROM load_runs ORDER BY started_at DESC LIMIT 1) "
+            "ORDER BY logged_at"
         ).fetchall()
     finally:
         con.close()
@@ -170,8 +171,13 @@ def status(settings: Settings) -> dict[str, Any]:
             {"series": c[0], "first": _iso(c[1]), "last": _iso(c[2]), "points": c[3]}
             for c in coverage
         ],
-        "errors_last_run": [{"series": e[0], "chunk": _iso(e[1]), "message": e[2]} for e in errors],
+        "errors_last_run": _issues(issues, "error"),
+        "warnings_last_run": _issues(issues, "warning"),
     }
+
+
+def _issues(rows: list[tuple[Any, ...]], level: str) -> list[dict[str, Any]]:
+    return [{"series": r[1], "chunk": _iso(r[2]), "message": r[3]} for r in rows if r[0] == level]
 
 
 def healthcheck(settings: Settings) -> bool:

@@ -15,7 +15,8 @@ from gridload.config import Settings
 from gridload.pipeline import heartbeat, jobs
 from gridload.pipeline.db import connect
 from gridload.pipeline.ingest import Ingestor, RunResult
-from gridload.series import CATALOG
+from gridload.series import BY_KEY, CATALOG
+from gridload.sources.smard import chunk_end_ms
 from tests.fake_smard import (
     FIXTURE_NOW,
     FakeSmard,
@@ -328,6 +329,50 @@ def test_failed_follow_up_step_makes_the_run_partial(settings: Settings, fake: F
     assert result.errors == ["step failed: backtest"]
     with connect(settings.warehouse_path) as con:
         assert con.execute("SELECT status FROM load_runs").fetchall() == [("partial",)]
+    # The failed step is in the published snapshot, as an error without a series.
+    report = jobs.status(settings)
+    assert report["errors_last_run"] == [
+        {"series": None, "chunk": None, "message": "step failed: backtest"}
+    ]
+    assert report["warnings_last_run"] == []
+
+
+def test_source_gap_is_a_warning_and_a_failed_step_an_error(
+    settings: Settings, fake: FakeSmard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    load = BY_KEY["load"]
+    week = recorded_chunks(load)[-2]
+    name = chunk_name(load, week)
+    data = json.loads(fixture_bytes(name))
+    for point in data["series"][-4:]:
+        point[1] = None
+    fake.use_index(load, [week, recorded_chunks(load)[-1]])
+    fake.override(name, json.dumps(data).encode())
+    # The week with the gap ended two days ago.
+    ended = datetime.fromtimestamp(chunk_end_ms(week) / 1000, UTC)
+    pin_ingest_clock(monkeypatch, advancing_clock(ended + timedelta(days=2)))
+
+    def run(failed: list[str]) -> RunResult:
+        return jobs.load(
+            settings,
+            mode="incremental",
+            keys=["load"],
+            client_factory=lambda _s: fake.client(),
+            post_ingest=lambda _con, _s, _tick: failed,
+        )
+
+    only_gap = run([])
+    assert (only_gap.status, only_gap.errors, len(only_gap.warnings)) == ("ok", [], 1)
+    report = jobs.status(settings)
+    assert report["errors_last_run"] == []
+    assert report["warnings_last_run"][0]["message"].startswith("source gap: 4 quarter hours")
+
+    with_failure = run(["forecast"])
+    assert with_failure.status == "partial"
+    assert with_failure.errors == ["step failed: forecast"]
+    report = jobs.status(settings)
+    assert [e["message"] for e in report["errors_last_run"]] == ["step failed: forecast"]
+    assert len(report["warnings_last_run"]) == 1
 
 
 def test_failed_step_after_a_partial_ingest_keeps_partial(

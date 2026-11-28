@@ -106,8 +106,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(
         f"run {result.run_id} {result.status}: {result.loaded} chunks loaded, "
         f"{result.unchanged} unchanged, {result.rows_written} values written, "
-        f"{len(result.errors)} errors"
+        f"{len(result.errors)} errors, {len(result.warnings)} warnings"
     )
     for error in result.errors:
         print(f"  error: {error}", file=sys.stderr)
+    for warning in result.warnings:
+        print(f"  warning: {warning}", file=sys.stderr)
     return 0 if result.status in {"ok", "partial"} else 1
