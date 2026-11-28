@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 import duckdb
 
 from gridload.api.models import (
+    BacktestErrorDistribution,
     BacktestMetric,
     BacktestMetrics,
     ForecastDay,
@@ -227,7 +228,41 @@ def backtest(cur: duckdb.DuckDBPyConnection) -> BacktestMetrics | None:
         last_day=last_day,
         config=json.loads(config),
         metrics={model: dict(scopes) for model, scopes in grouped.items()},
+        error_distribution=error_distribution(cur, run_id),
     )
+
+
+def error_distribution(
+    cur: duckdb.DuckDBPyConnection, run_id: str
+) -> dict[str, BacktestErrorDistribution] | None:
+    """The stored error distribution of a run, or None if the run has none.
+
+    A snapshot published before the table existed has no ``backtest_errors``.
+    """
+    exists = cur.execute(
+        "SELECT count(*) FROM duckdb_tables() "
+        "WHERE database_name = current_database() AND table_name = 'backtest_errors'"
+    ).fetchone()
+    if not exists or exists[0] == 0:
+        return None
+    rows = cur.execute(
+        "SELECT model, bias, p95_abs_error, max_abs_error, hours_above_5_percent, n "
+        "FROM backtest_errors WHERE run_id = ? AND isfinite(bias) AND isfinite(p95_abs_error) "
+        "AND isfinite(max_abs_error) AND isfinite(hours_above_5_percent) ORDER BY model",
+        [run_id],
+    ).fetchall()
+    if not rows:
+        return None
+    return {
+        model: BacktestErrorDistribution(
+            bias_mwh=bias,
+            p95_abs_error_mwh=p95,
+            max_abs_error_mwh=largest,
+            hours_above_5_percent=share,
+            n=n,
+        )
+        for model, bias, p95, largest, share, n in rows
+    }
 
 
 def last_timestamps(cur: duckdb.DuckDBPyConnection) -> dict[str, datetime]:

@@ -5,16 +5,20 @@ the real producers instead, so a renamed model, scope or column breaks here.
 """
 
 import json
+import re
 from datetime import date
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from gridload.api.app import create_app
+from gridload.api.models import BacktestErrorDistribution, BacktestMetrics
 from gridload.config import Settings
-from gridload.forecast import service
+from gridload.forecast import backtest, report, service
 from gridload.pipeline import snapshot
 from tests import synthetic
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_forecast_and_backtest_reach_the_api_unchanged(tmp_path: Path) -> None:
@@ -48,3 +52,46 @@ def test_forecast_and_backtest_reach_the_api_unchanged(tmp_path: Path) -> None:
         assert row["n"] == stored[model].n
         assert abs(row["mape"] - stored[model].mape) < 1e-9
     assert json.loads(json.dumps(data["config"]))["seed"] == 42
+
+    # The error distribution is the one of the backtest report, unrounded.
+    published = data["error_distribution"]
+    summary = backtest.error_summary(result.rows)
+    assert set(published) == set(summary) == {"lightgbm", "baseline_week", "tso"}
+    for model, stats in summary.items():
+        assert published[model] == {
+            "bias_mwh": stats.bias,
+            "p95_abs_error_mwh": stats.p95_abs,
+            "max_abs_error_mwh": stats.max_abs,
+            "hours_above_5_percent": stats.share_above_5_percent,
+            "n": stats.n,
+        }
+        assert published[model]["n"] == stored[model].n
+    # With the rounding of the report, the values are those of backtest.json.
+    reported = json.loads(report.to_json(result))["error_distribution"]
+    digits = {
+        "bias_mwh": 1,
+        "p95_abs_error_mwh": 1,
+        "max_abs_error_mwh": 1,
+        "hours_above_5_percent": 2,
+        "n": 0,
+    }
+    rounded = {
+        model: {key: round(value, digits[key]) for key, value in fields.items()}
+        for model, fields in published.items()
+    }
+    assert rounded == reported
+
+
+def _ts_fields(schema: str, name: str) -> set[str]:
+    """Property names of one schema in the generated frontend types."""
+    block = re.search(rf"^ {{8}}{name}: {{\n(.*?)^ {{8}}}};", schema, re.S | re.M)
+    assert block is not None, name
+    return set(re.findall(r"^ {12}(\w+)\??:", block.group(1), re.M))
+
+
+def test_frontend_types_match_the_backtest_models() -> None:
+    schema = (ROOT / "web" / "src" / "api" / "schema.d.ts").read_text(encoding="utf-8")
+    for model in (BacktestErrorDistribution, BacktestMetrics):
+        assert _ts_fields(schema, model.__name__) == set(model.model_fields)
+    # Optional in the frontend types, so that a response without it stays valid.
+    assert re.search(r"^ {12}error_distribution\?:", schema, re.M)
