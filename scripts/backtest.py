@@ -20,7 +20,12 @@ import duckdb
 
 from gridload import timezones as tz
 from gridload.forecast import report, service
-from gridload.forecast.backtest import check_backtest_days, run_backtest
+from gridload.forecast.backtest import (
+    MAX_BACKTEST_DAYS,
+    MIN_BACKTEST_DAYS,
+    check_backtest_days,
+    run_backtest,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -45,13 +50,34 @@ def _days(value: str) -> int:
 
 def main(argv: list[str] | None = None, *, today: date | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--days", type=_days, default=365)
+    parser.add_argument(
+        "--days",
+        type=_days,
+        default=365,
+        help=f"evaluation days, {MIN_BACKTEST_DAYS} to {MAX_BACKTEST_DAYS} (default 365)",
+    )
     parser.add_argument(
         "--last-day", type=_day, help="last delivery day, YYYY-MM-DD (default: last complete day)"
     )
-    parser.add_argument("--warehouse", type=Path, default=ROOT / "data" / "warehouse.duckdb")
-    parser.add_argument("--out", type=Path, default=ROOT / "reports")
-    parser.add_argument("--rows", type=Path, default=ROOT / "data" / "backtest_rows.csv")
+    parser.add_argument(
+        "--warehouse",
+        type=Path,
+        default=ROOT / "data" / "warehouse.duckdb",
+        help="warehouse to read, opened read-only (default data/warehouse.duckdb)",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=ROOT / "reports",
+        help="directory for backtest.json and backtest.md (default reports/)",
+    )
+    parser.add_argument(
+        "--rows",
+        type=Path,
+        default=ROOT / "data" / "backtest_rows.csv",
+        help="CSV of the scored hours for scripts/crosscheck_metrics.py "
+        "(default data/backtest_rows.csv)",
+    )
     args = parser.parse_args(argv)
     today = today or datetime.now(UTC).astimezone(tz.BERLIN).date()
 
