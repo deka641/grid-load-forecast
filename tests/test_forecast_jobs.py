@@ -259,6 +259,7 @@ def test_backtest_without_metrics_is_stored(tmp_path: Path) -> None:
     with connect(settings.warehouse_path) as con:
         assert service.run_and_store_backtest(con) is None
         assert con.execute("SELECT count(*) FROM backtest_runs").fetchone() == (0,)
+        assert con.execute("SELECT count(*) FROM backtest_errors").fetchone() == (0,)
 
 
 def test_forecast_with_no_baseline_values(tmp_path: Path) -> None:

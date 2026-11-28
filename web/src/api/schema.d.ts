@@ -166,6 +166,37 @@ export interface components {
              */
             start: string;
         };
+        /**
+         * BacktestErrorDistribution
+         * @description How the hourly error of one forecast is spread, on the hours of its overall metric.
+         */
+        BacktestErrorDistribution: {
+            /**
+             * Bias Mwh
+             * @description Mean of forecast minus actual in MWh per hour; positive means the forecast is too high on average
+             */
+            bias_mwh: number;
+            /**
+             * Hours Above 5 Percent
+             * @description Share of the scored hours, in percent, whose absolute error is more than 5 % of the actual load
+             */
+            hours_above_5_percent: number;
+            /**
+             * Max Abs Error Mwh
+             * @description Largest absolute error in MWh per hour
+             */
+            max_abs_error_mwh: number;
+            /**
+             * N
+             * @description Number of evaluated hours
+             */
+            n: number;
+            /**
+             * P95 Abs Error Mwh
+             * @description 95th percentile of the absolute error in MWh per hour (linear interpolation): 95 % of the scored hours miss by at most this much
+             */
+            p95_abs_error_mwh: number;
+        };
         /** BacktestMetric */
         BacktestMetric: {
             /**
@@ -197,6 +228,13 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Error Distribution
+             * @description Error distribution by model (lightgbm, baseline_week, tso), scored on the same hours as the model's overall metric; a model without scored hours or with a value that is not finite is missing. Null for a run stored before the distribution was recorded; the next backtest run fills it
+             */
+            error_distribution: {
+                [key: string]: components["schemas"]["BacktestErrorDistribution"];
+            } | null;
             /**
              * First Day
              * Format: date

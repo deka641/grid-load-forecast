@@ -9,6 +9,7 @@ export type ForecastPoint = Schemas['ForecastPoint']
 export type ForecastDays = Schemas['ForecastDays']
 export type BacktestMetrics = Schemas['BacktestMetrics']
 export type BacktestMetric = Schemas['BacktestMetric']
+export type BacktestErrorDistribution = Schemas['BacktestErrorDistribution']
 
 type GetOperation<P extends keyof paths> = paths[P]['get']
 

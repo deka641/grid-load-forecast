@@ -6,6 +6,15 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 ## [Unreleased]
 
+### Added
+
+- The dashboard section on accuracy shows how far the misses go for the model, the baseline and the SMARD forecast: the bias, the error that 19 hours out of 20 stay within, the largest miss and the share of hours more than 5 % off. A short reading says what margin to allow when the forecast is used as a reference, and that the figures cover one backtest period. A backtest stored before this version is recomputed by the first pipeline run after the update, so the spread appears without waiting for the weekly refresh.
+- `GET /api/v1/backtest/metrics` returns the same figures per model in the new field `error_distribution`, computed like the error distribution of the backtest report. It is `null` for a backtest stored before this version.
+
+### Changed
+
+- The warehouse moves to schema version 2 on the first start (a new table for the error distribution; existing tables are unchanged). [Operate the pipeline](docs/how-to/operate.md) describes how to undo it.
+
 ### Fixed
 
 - When the list of forecast days failed together with other sections, the dashboard showed two Retry controls. The shared error notice now names the list of forecast days too, and its one Retry reloads everything that failed. A failure of the day list alone keeps its own note.

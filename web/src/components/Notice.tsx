@@ -59,7 +59,10 @@ function Skeleton({ reserve }: { reserve: Reserve }) {
           <Block kind="line" />
           <Block kind="line skeleton-line-short" />
           <span className="skeleton-grid">
-            <Block kind="table" />
+            <span className="skeleton-column">
+              <Block kind="table" />
+              <Block kind="spread" />
+            </span>
             <Block kind="chart skeleton-chart-small" />
           </span>
         </>

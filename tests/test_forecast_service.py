@@ -1,5 +1,6 @@
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from typing import cast
 
 import duckdb
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from gridload import timezones as tz
 from gridload.forecast import calendar as cal
 from gridload.forecast import service
+from gridload.forecast.backtest import error_summary
 from gridload.pipeline.db import migrate
 from tests import synthetic
 
@@ -134,10 +136,93 @@ def test_backtest_is_stored_and_staleness(con: duckdb.DuckDBPyConnection) -> Non
         "SELECT model, n FROM backtest_metrics WHERE scope = 'overall' ORDER BY model"
     ).fetchall()
     assert stored == [("baseline_week", 72), ("lightgbm", 72), ("tso", 72)]
+    errors = con.execute(
+        "SELECT model, bias, p95_abs_error, max_abs_error, hours_above_5_percent, n "
+        "FROM backtest_errors ORDER BY model"
+    ).fetchall()
+    expected = error_summary(result.rows)
+    assert errors == [
+        (m, e.bias, e.p95_abs, e.max_abs, e.share_above_5_percent, e.n)
+        for m, e in sorted(expected.items())
+    ]
+
+
+def test_backtest_without_smard_hours_stores_no_smard_distribution() -> None:
+    con = synthetic.warehouse(FIRST, LAST)
+    con.execute(
+        "DELETE FROM observations WHERE series_key = 'load_forecast_tso' AND ts_utc >= ?",
+        [tz.local_midnight(date(2025, 4, 29))],
+    )
+    result = service.run_and_store_backtest(con, days=3)
+    assert result is not None
+    stored = dict(con.execute("SELECT model, n FROM backtest_errors ORDER BY model").fetchall())
+    # SMARD covers only the first of the three days; the other forecasts all 72 hours.
+    assert stored == {"baseline_week": 72, "lightgbm": 72, "tso": 24}
+    con.execute(
+        "DELETE FROM observations WHERE series_key = 'load_forecast_tso' AND ts_utc >= ?",
+        [tz.local_midnight(date(2025, 4, 28))],
+    )
+    con.execute("DELETE FROM backtest_errors")
+    assert service.run_and_store_backtest(con, days=3) is not None
+    models = [
+        r[0] for r in con.execute("SELECT model FROM backtest_errors ORDER BY model").fetchall()
+    ]
+    assert models == ["baseline_week", "lightgbm"]
+
+
+def test_backtest_without_error_distribution_is_stale() -> None:
+    # A run stored before schema version 2 is replaced by the next run, however young.
+    wh = duckdb.connect()
+    migrate(wh)
+    now = datetime(2026, 11, 28, tzinfo=UTC)
+
+    def add(run_id: str, created_at: datetime, *, errors: bool) -> None:
+        wh.execute(
+            "INSERT INTO backtest_runs VALUES (?, ?, ?, ?, '{}')",
+            [run_id, created_at, date(2025, 11, 20), date(2026, 11, 19)],
+        )
+        wh.execute(
+            "INSERT INTO backtest_metrics VALUES (?, 'lightgbm', 'overall', 'all', 1, 1, 1)",
+            [run_id],
+        )
+        if errors:
+            wh.execute(
+                "INSERT INTO backtest_errors VALUES (?, 'lightgbm', 1, 2, 3, 4, 1)", [run_id]
+            )
+
+    add("with", now - timedelta(days=2), errors=True)
+    assert not service.backtest_is_stale(wh, now)
+    add("without", now - timedelta(days=1), errors=False)
+    assert service.backtest_is_stale(wh, now)
+    add("newest", now, errors=True)
+    assert not service.backtest_is_stale(wh, now)
 
 
 def test_backtest_storage_rolls_back(con: duckdb.DuckDBPyConnection) -> None:
     before = con.execute("SELECT count(*) FROM backtest_runs").fetchone()
+    errors_before = con.execute("SELECT count(*) FROM backtest_errors").fetchone()
     with pytest.raises(duckdb.IOException):
         service.run_and_store_backtest(_FailingExecutemany(con), days=1)  # type: ignore[arg-type]
     assert con.execute("SELECT count(*) FROM backtest_runs").fetchone() == before
+    # A failure while storing the error distribution also leaves run and metrics out.
+    metrics_before = con.execute("SELECT count(*) FROM backtest_metrics").fetchone()
+    with pytest.raises(duckdb.IOException):
+        service.run_and_store_backtest(
+            cast(duckdb.DuckDBPyConnection, _FailingErrorInsert(con)), days=1
+        )
+    assert con.execute("SELECT count(*) FROM backtest_runs").fetchone() == before
+    assert con.execute("SELECT count(*) FROM backtest_metrics").fetchone() == metrics_before
+    assert con.execute("SELECT count(*) FROM backtest_errors").fetchone() == errors_before
+
+
+class _FailingErrorInsert:
+    def __init__(self, inner: duckdb.DuckDBPyConnection) -> None:
+        self._inner = inner
+
+    def executemany(self, sql: str, rows: object) -> None:
+        if "backtest_errors" in sql:
+            raise duckdb.IOException("disk full")
+        self._inner.executemany(sql, rows)
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._inner, name)

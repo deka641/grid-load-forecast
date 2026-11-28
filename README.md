@@ -10,7 +10,7 @@ Every day the pipeline forecasts the grid load as SMARD publishes it (filter 410
 
 The forecast is computed by the first hourly run after 12:00 that finds the load up to 10:00 loaded, at 12:05 at the earliest in the hourly schedule; until then the newest forecast on the dashboard is the one for the current day. If those values are still missing at 20:00, the forecast is issued anyway and marked as computed with incomplete data, unless no load value of the 24 hours before 10:00 is available at all.
 
-The dashboard compares the forecast with the actual load, with a naive baseline (the same hour one week earlier) and with the grid load forecast that SMARD publishes.
+The dashboard compares the forecast with the actual load, with a naive baseline (the same hour one week earlier) and with the grid load forecast that SMARD publishes. Its accuracy section shows the backtest errors of all three, including how far the misses go: the bias, the error that 19 hours out of 20 stay within, the largest miss and the share of hours more than 5 % off.
 
 ## How good the forecast is
 

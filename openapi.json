@@ -35,6 +35,45 @@
         "title": "Actuals",
         "type": "object"
       },
+      "BacktestErrorDistribution": {
+        "description": "How the hourly error of one forecast is spread, on the hours of its overall metric.",
+        "properties": {
+          "bias_mwh": {
+            "description": "Mean of forecast minus actual in MWh per hour; positive means the forecast is too high on average",
+            "title": "Bias Mwh",
+            "type": "number"
+          },
+          "hours_above_5_percent": {
+            "description": "Share of the scored hours, in percent, whose absolute error is more than 5 % of the actual load",
+            "title": "Hours Above 5 Percent",
+            "type": "number"
+          },
+          "max_abs_error_mwh": {
+            "description": "Largest absolute error in MWh per hour",
+            "title": "Max Abs Error Mwh",
+            "type": "number"
+          },
+          "n": {
+            "description": "Number of evaluated hours",
+            "title": "N",
+            "type": "integer"
+          },
+          "p95_abs_error_mwh": {
+            "description": "95th percentile of the absolute error in MWh per hour (linear interpolation): 95 % of the scored hours miss by at most this much",
+            "title": "P95 Abs Error Mwh",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bias_mwh",
+          "p95_abs_error_mwh",
+          "max_abs_error_mwh",
+          "hours_above_5_percent",
+          "n"
+        ],
+        "title": "BacktestErrorDistribution",
+        "type": "object"
+      },
       "BacktestMetric": {
         "properties": {
           "mae": {
@@ -78,6 +117,21 @@
             "title": "Created At",
             "type": "string"
           },
+          "error_distribution": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/BacktestErrorDistribution"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error distribution by model (lightgbm, baseline_week, tso), scored on the same hours as the model's overall metric; a model without scored hours or with a value that is not finite is missing. Null for a run stored before the distribution was recorded; the next backtest run fills it",
+            "title": "Error Distribution"
+          },
           "first_day": {
             "format": "date",
             "title": "First Day",
@@ -113,7 +167,8 @@
           "first_day",
           "last_day",
           "config",
-          "metrics"
+          "metrics",
+          "error_distribution"
         ],
         "title": "BacktestMetrics",
         "type": "object"

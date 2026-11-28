@@ -571,6 +571,78 @@ def test_backtest_metrics_of_the_latest_run(
     ]
 
 
+def add_errors(con: duckdb.DuckDBPyConnection, run_id: str, rows: list[list[object]]) -> None:
+    con.executemany(
+        "INSERT INTO backtest_errors VALUES (?, ?, ?, ?, ?, ?, ?)", [[run_id, *r] for r in rows]
+    )
+
+
+def test_backtest_error_distribution_of_the_latest_run(
+    empty_wh: duckdb.DuckDBPyConnection, settings: Settings
+) -> None:
+    add_backtest(empty_wh, "old", datetime(2026, 1, 1, tzinfo=UTC), ["lightgbm"])
+    add_errors(empty_wh, "old", [["lightgbm", 1.0, 2.0, 3.0, 4.0, 10]])
+    add_backtest(
+        empty_wh, "new", datetime(2026, 7, 1, tzinfo=UTC), ["lightgbm", "baseline_week", "tso"]
+    )
+    add_errors(
+        empty_wh,
+        "new",
+        [
+            ["lightgbm", 34.8, 4134.0, 11309.7, 18.29, 8760],
+            ["baseline_week", -2.6, 7530.8, 30293.0, 40.21, 8760],
+            # A value that is not finite leaves the model out, as for the metrics.
+            ["tso", float("nan"), 5530.9, 11261.4, 29.67, 8712],
+        ],
+    )
+    publish(empty_wh, settings)
+    body = get(make_client(settings), "/api/v1/backtest/metrics")
+    assert body["error_distribution"] == {
+        "baseline_week": {
+            "bias_mwh": -2.6,
+            "p95_abs_error_mwh": 7530.8,
+            "max_abs_error_mwh": 30293.0,
+            "hours_above_5_percent": 40.21,
+            "n": 8760,
+        },
+        "lightgbm": {
+            "bias_mwh": 34.8,
+            "p95_abs_error_mwh": 4134.0,
+            "max_abs_error_mwh": 11309.7,
+            "hours_above_5_percent": 18.29,
+            "n": 8760,
+        },
+    }
+
+
+def test_backtest_run_without_error_distribution_has_null(
+    empty_wh: duckdb.DuckDBPyConnection, settings: Settings
+) -> None:
+    # Stored before the distribution was recorded: an older run has rows, the newest none.
+    add_backtest(empty_wh, "old", datetime(2026, 1, 1, tzinfo=UTC), ["lightgbm"])
+    add_errors(empty_wh, "old", [["lightgbm", 1.0, 2.0, 3.0, 4.0, 10]])
+    add_backtest(empty_wh, "new", datetime(2026, 7, 1, tzinfo=UTC), ["lightgbm"])
+    publish(empty_wh, settings)
+    body = get(make_client(settings), "/api/v1/backtest/metrics")
+    assert body["run_id"] == "new"
+    assert body["error_distribution"] is None
+    assert body["metrics"]["lightgbm"]["overall"][0]["mae"] == 1000.0
+
+
+def test_snapshot_without_error_table_serves_the_metrics(
+    empty_wh: duckdb.DuckDBPyConnection, settings: Settings
+) -> None:
+    # A snapshot published by a pipeline before schema version 2 has no backtest_errors.
+    add_backtest(empty_wh, "b", datetime(2026, 7, 1, tzinfo=UTC), ["lightgbm"])
+    publish(empty_wh, settings)
+    old = duckdb.connect(str(settings.serving_path))
+    old.execute("DROP TABLE backtest_errors")
+    old.close()
+    body = get(make_client(settings), "/api/v1/backtest/metrics")
+    assert body["error_distribution"] is None
+    assert body["metrics"]["lightgbm"]["overall"][0]["n"] == 8760
+
+
 def test_no_backtest_is_404(empty_wh: duckdb.DuckDBPyConnection, settings: Settings) -> None:
     publish(empty_wh, settings)
     response = make_client(settings).get("/api/v1/backtest/metrics")
@@ -597,7 +669,7 @@ def test_status_reports_freshness_runs_and_licence(
 
     assert body["initialised"] is True
     assert body["generated_at"] == "2026-11-20T13:00:00+01:00"
-    assert body["schema_version"] == 1
+    assert body["schema_version"] == 2
     assert body["snapshot_created_at"] == "2026-07-01T12:30:15.250000+02:00"
 
     series = {s["key"]: s for s in body["series"]}

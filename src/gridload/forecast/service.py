@@ -13,7 +13,12 @@ import polars as pl
 
 from gridload import timezones as tz
 from gridload.forecast import calendar as cal
-from gridload.forecast.backtest import MIN_TRAINING_DAYS, BacktestResult, run_backtest
+from gridload.forecast.backtest import (
+    MIN_TRAINING_DAYS,
+    BacktestResult,
+    error_summary,
+    run_backtest,
+)
 from gridload.forecast.features import History, baseline_week, feature_gaps
 from gridload.forecast.model import (
     BASELINE_NAME,
@@ -196,12 +201,18 @@ def training_start(load: History) -> date:
 
 
 def backtest_is_stale(con: duckdb.DuckDBPyConnection, now: datetime) -> bool:
-    """True if there is no backtest with metrics younger than ``BACKTEST_MAX_AGE``."""
+    """True if there is no backtest with metrics younger than ``BACKTEST_MAX_AGE``, or if
+    the newest one has no error distribution (stored before schema version 2)."""
     row = con.execute(
-        "SELECT max(created_at) FROM backtest_runs r "
-        "WHERE EXISTS (SELECT 1 FROM backtest_metrics m WHERE m.run_id = r.run_id)"
+        "SELECT r.created_at, EXISTS (SELECT 1 FROM backtest_errors e WHERE e.run_id = r.run_id) "
+        "FROM backtest_runs r "
+        "WHERE EXISTS (SELECT 1 FROM backtest_metrics m WHERE m.run_id = r.run_id) "
+        "ORDER BY r.created_at DESC, r.run_id DESC LIMIT 1"
     ).fetchone()
-    return row is None or row[0] is None or now - row[0] > BACKTEST_MAX_AGE
+    if row is None:
+        return True
+    created_at, has_errors = row
+    return not has_errors or now - created_at > BACKTEST_MAX_AGE
 
 
 def run_and_store_backtest(
@@ -211,7 +222,7 @@ def run_and_store_backtest(
     now: datetime | None = None,
     progress: Callable[[date], None] | None = None,
 ) -> BacktestResult | None:
-    """Backtest up to the last complete day and store run and metrics.
+    """Backtest up to the last complete day and store run, metrics and error distribution.
 
     Returns None and stores nothing if there is no complete day or no hour could
     be scored.
@@ -246,6 +257,15 @@ def run_and_store_backtest(
         con.executemany(
             "INSERT INTO backtest_metrics VALUES (?, ?, ?, ?, ?, ?, ?)",
             [[run_id, *asdict(m).values()] for m in result.metrics],
+        )
+        # The same computation as the error distribution of the backtest report.
+        con.executemany(
+            "INSERT INTO backtest_errors (run_id, model, bias, p95_abs_error, max_abs_error, "
+            "hours_above_5_percent, n) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                [run_id, model, e.bias, e.p95_abs, e.max_abs, e.share_above_5_percent, e.n]
+                for model, e in error_summary(result.rows).items()
+            ],
         )
         con.execute("COMMIT")
     except Exception:

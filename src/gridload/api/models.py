@@ -143,6 +143,25 @@ class BacktestMetric(BaseModel):
     n: int = Field(description="Number of evaluated hours")
 
 
+class BacktestErrorDistribution(BaseModel):
+    """How the hourly error of one forecast is spread, on the hours of its overall metric."""
+
+    bias_mwh: float = Field(
+        description="Mean of forecast minus actual in MWh per hour; positive means the "
+        "forecast is too high on average"
+    )
+    p95_abs_error_mwh: float = Field(
+        description="95th percentile of the absolute error in MWh per hour (linear "
+        "interpolation): 95 % of the scored hours miss by at most this much"
+    )
+    max_abs_error_mwh: float = Field(description="Largest absolute error in MWh per hour")
+    hours_above_5_percent: float = Field(
+        description="Share of the scored hours, in percent, whose absolute error is more "
+        "than 5 % of the actual load"
+    )
+    n: int = Field(description="Number of evaluated hours")
+
+
 class BacktestMetrics(BaseModel):
     run_id: str
     created_at: datetime
@@ -151,6 +170,12 @@ class BacktestMetrics(BaseModel):
     config: dict[str, Any]
     metrics: dict[str, dict[str, list[BacktestMetric]]] = Field(
         description="Metrics by model, then by scope (overall, hour, day_type, overall_tso_hours)"
+    )
+    error_distribution: dict[str, BacktestErrorDistribution] | None = Field(
+        description="Error distribution by model (lightgbm, baseline_week, tso), scored on "
+        "the same hours as the model's overall metric; a model without scored hours or with "
+        "a value that is not finite is missing. Null for a run stored before the distribution "
+        "was recorded; the next backtest run fills it",
     )
 
 

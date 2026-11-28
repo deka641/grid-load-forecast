@@ -1,8 +1,19 @@
-import { backtest, forecast } from '../test/fixtures'
+import {
+  backtest,
+  backtestWithSpread,
+  errorDistribution as spreadFixture,
+  forecast,
+} from '../test/fixtures'
 import { formatGW, formatPercent, formatPrice, toGW } from './format'
 import {
+  backtestDays,
   dayErrors,
+  errorDistribution,
   findMetric,
+  formatBias,
+  hasErrorDistribution,
+  spreadCaveat,
+  spreadSentence,
   forecastPeak,
   hasActuals,
   headline,
@@ -129,5 +140,73 @@ describe('backtest sentences', () => {
     expect(tsoHoursSentence(data)).toBe(
       'On the 15,998 hours that also have a SMARD forecast: LightGBM 2.4 %, baseline 5.8 %, SMARD forecast 2.8 %.',
     )
+  })
+})
+
+describe('error spread', () => {
+  it('formats the bias in whole MW with its sign and none for zero', () => {
+    expect(formatBias(34.8)).toBe('+35')
+    expect(formatBias(-1234.4)).toBe('-1,234')
+    expect(formatBias(-0.4)).toBe('0')
+    expect(formatBias(0)).toBe('0')
+  })
+
+  it('tells a run without a distribution from one with it', () => {
+    expect(hasErrorDistribution(backtest())).toBe(false)
+    expect(hasErrorDistribution({ ...backtest(), error_distribution: null })).toBe(false)
+    expect(hasErrorDistribution(backtestWithSpread())).toBe(true)
+    expect(errorDistribution(backtest(), 'lightgbm')).toBeUndefined()
+    expect(errorDistribution(backtestWithSpread(), 'tso')?.p95_abs_error_mwh).toBe(5530.9)
+  })
+
+  it('reads the margin, the misses and the lean of the model', () => {
+    expect(spreadSentence(backtestWithSpread())).toBe(
+      'In 19 hours out of 20 the LightGBM model was within 4.13 GW of the actual load, so allow about ' +
+        'that margin either way when you use it as a reference. Its largest miss was 11.31 GW. ' +
+        'On average it ran 35 MW too high, 3 % of its typical miss of 1.20 GW.',
+    )
+  })
+
+  it('gives the lean as a share of the typical miss, in either direction', () => {
+    const lean = (bias: number, mae?: number) => {
+      const data = backtestWithSpread()
+      const lightgbm = { ...spreadFixture().lightgbm, bias_mwh: bias }
+      const metrics =
+        mae === undefined
+          ? {}
+          : { lightgbm: { overall: [{ scope_value: 'all', mae, mape: 3, n: 8760 }] } }
+      return spreadSentence({ ...data, metrics, error_distribution: { lightgbm } })
+    }
+    // The figures of the backtest report: bias 34.8 and MAE 1,611.5 MWh per hour.
+    expect(lean(34.8, 1611.47)).toMatch(
+      /On average it ran 35 MW too high, 2 % of its typical miss of 1\.61 GW\.$/,
+    )
+    expect(lean(-300, 1200)).toMatch(
+      /On average it ran 300 MW too low, 25 % of its typical miss of 1\.20 GW\.$/,
+    )
+    expect(lean(0.3, 1200)).toMatch(/On average it ran neither high nor low\.$/)
+    expect(lean(50)).toMatch(/On average it ran 50 MW too high\.$/)
+    expect(lean(50, 0)).toMatch(/On average it ran 50 MW too high\.$/)
+  })
+
+  it('has no sentence without a model distribution', () => {
+    expect(spreadSentence(backtest())).toBeNull()
+    const tsoOnly = { ...backtestWithSpread(), error_distribution: { tso: spreadFixture().tso } }
+    expect(spreadSentence(tsoOnly)).toBeNull()
+  })
+
+  it('names the backtest period, as a year only when it is one', () => {
+    expect(backtestDays(backtestWithSpread())).toBe(365)
+    expect(spreadCaveat(backtestWithSpread())).toBe(
+      'These figures cover one backtest year. The LightGBM model has no weather input, so a ' +
+        'change in the weather after the cutoff is not anticipated, and holidays of single ' +
+        'states are not modelled, so such days are forecast as ordinary workdays.',
+    )
+    const short = { ...backtest(), first_day: '2026-11-01', last_day: '2026-11-30' }
+    expect(spreadCaveat(short)).toMatch(/^These figures cover 30 backtest days\. /)
+    const one = { ...backtest(), first_day: '2026-11-30', last_day: '2026-11-30' }
+    expect(spreadCaveat(one)).toMatch(/^These figures cover 1 backtest day\. /)
+    const leap = { ...backtest(), first_day: '2023-11-20', last_day: '2024-11-19' }
+    expect(spreadCaveat(leap)).toMatch(/^These figures cover one backtest year\. /)
   })
 })
