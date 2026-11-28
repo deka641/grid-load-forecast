@@ -6,6 +6,20 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 ## [Unreleased]
 
+### Added
+
+- Forecast runs in `/forecasts` and the last forecast in `/status` carry `served_model`: which values are the forecast of the day.
+- `scripts/stall_replay.py` replays a stall of the SMARD load before the cutoff and scores the forecast it leaves.
+
+### Changed
+
+- The degraded notice on the dashboard says what the missing inputs mean for the values shown: that the baseline is shown in place of LightGBM, or, when LightGBM handled the gap, how much its error grew in a replay of short stalls. The previous text only said the forecast may be less accurate than the backtest suggests.
+- The forecast explanation states that the backtest assumes SMARD published every hour up to the cutoff on time.
+
+### Fixed
+
+- When the load stalled for more than six hours before the cutoff, the late forecast read the missing lags and means as zero load and came out far too low: in a replay of a 23 hour stall over 31 days it was on average 3.5 GW too low and worse than the baseline on 28 of 31 days. In that case the pipeline now serves the baseline (same hour last week) instead, and the dashboard names it in the headline and the notice.
+
 ## [0.1.3] - 2026-11-24
 
 ### Added
