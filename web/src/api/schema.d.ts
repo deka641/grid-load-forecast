@@ -439,7 +439,7 @@ export interface components {
         SeriesFreshness: {
             /**
              * Age Seconds
-             * @description Seconds from the end of the newest quarter hour to now; negative for forecast series that extend into the future
+             * @description Seconds from the end of the newest quarter hour to now; negative for series published ahead of their delivery time (the SMARD grid load forecast and the day-ahead price)
              */
             age_seconds: number | null;
             /** Key */

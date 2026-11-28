@@ -184,8 +184,9 @@ class SeriesFreshness(BaseModel):
     label: str
     last_ts: datetime | None = Field(description="Start of the newest quarter hour")
     age_seconds: float | None = Field(
-        description="Seconds from the end of the newest quarter hour to now; "
-        "negative for forecast series that extend into the future"
+        description="Seconds from the end of the newest quarter hour to now; negative for "
+        "series published ahead of their delivery time (the SMARD grid load forecast and "
+        "the day-ahead price)"
     )
 
 
