@@ -742,9 +742,12 @@ main {
   stroke-width: 1;
 }
 
-/* Previous day, the day list and Next day form one joined control. */
+/* Previous day, the day list and Next day form one joined control. Its own stacking context
+   keeps the layering of its parts inside it, so a chart tooltip that floats up over it on a
+   phone stays on top. */
 .day-selector {
   display: flex;
+  isolation: isolate;
 }
 
 .day-selector .button,
@@ -1413,6 +1416,7 @@ tr.narrow-only {
 
 .held-hero {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .held-hero > * {
