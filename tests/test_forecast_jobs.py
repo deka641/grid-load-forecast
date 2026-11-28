@@ -12,7 +12,13 @@ from gridload import timezones as tz
 from gridload.config import Settings
 from gridload.forecast import calendar as cal
 from gridload.forecast import features, report, service
-from gridload.forecast.backtest import BacktestResult, run_backtest
+from gridload.forecast.backtest import (
+    MAX_BACKTEST_DAYS,
+    MIN_BACKTEST_DAYS,
+    BacktestResult,
+    check_backtest_days,
+    run_backtest,
+)
 from gridload.pipeline import jobs
 from gridload.pipeline.db import connect
 from tests import synthetic
@@ -189,8 +195,32 @@ def test_backtest_job_and_cli(
 
     monkeypatch.setenv("GRIDLOAD_DATA_DIR", str(tmp_path))
     assert cli.main(["backtest", "--days", "7"]) == 0
-    assert cli.main(["backtest", "--days", "2"]) == 1
-    assert "at least 7" in capsys.readouterr().out
+    assert cli.main(["backtest", "--days", "2"]) == 2
+    assert "--days must be at least 7, got 2" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("days", [MAX_BACKTEST_DAYS + 1, 10**9, 99999999999])
+def test_backtest_cli_rejects_long_window_before_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], days: int
+) -> None:
+    monkeypatch.setenv("GRIDLOAD_DATA_DIR", str(tmp_path))
+    assert cli.main(["backtest", "--days", str(days)]) == 2
+    assert f"--days must be at most {MAX_BACKTEST_DAYS}, got {days}" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
+    assert jobs.backtest(Settings(data_dir=tmp_path), days=days) == (
+        f"error: --days must be at most {MAX_BACKTEST_DAYS}"
+    )
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_backtest_days_bounds() -> None:
+    assert check_backtest_days(MIN_BACKTEST_DAYS) == MIN_BACKTEST_DAYS
+    assert check_backtest_days(MAX_BACKTEST_DAYS) == MAX_BACKTEST_DAYS
+    # the longest window still leaves the date arithmetic in range for a recent last day
+    assert date(2100, 1, 1) - timedelta(days=MAX_BACKTEST_DAYS - 1) > date.min
+    for days in (MIN_BACKTEST_DAYS - 1, MAX_BACKTEST_DAYS + 1):
+        with pytest.raises(ValueError, match=f"got {days}$"):
+            check_backtest_days(days)
 
 
 def test_backtest_job_without_data(tmp_path: Path) -> None:

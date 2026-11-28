@@ -6,6 +6,10 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 ## [Unreleased]
 
+### Fixed
+
+- `gridload backtest --days` and `scripts/backtest.py --days` ended with a traceback for very large values. Both now reject windows longer than 36500 days with a clear message and exit code 2 before anything is written; `gridload backtest` also exits with 2 instead of 1 for windows shorter than seven days.
+
 ## [0.1.3] - 2026-11-24
 
 ### Added

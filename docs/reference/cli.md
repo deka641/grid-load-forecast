@@ -1,6 +1,6 @@
 # Command line
 
-The `gridload` command is installed with the package (`uv run gridload ...` locally, `docker compose exec pipeline gridload ...` in the stack). It exits with 0 on success, 1 if the command failed (a failed or aborted run, an unhealthy pipeline, or no backtest stored, including `--days` below 7) and 2 for invalid arguments or unknown series.
+The `gridload` command is installed with the package (`uv run gridload ...` locally, `docker compose exec pipeline gridload ...` in the stack). It exits with 0 on success, 1 if the command failed (a failed or aborted run, an unhealthy pipeline, or no backtest stored) and 2 for invalid arguments or unknown series. `--days` of a backtest accepts 7 to 36500 days; a window longer than the available history scores only the days that history covers.
 
 | Command | What it does |
 |---|---|
