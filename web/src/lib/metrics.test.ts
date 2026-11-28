@@ -163,12 +163,11 @@ describe('error spread', () => {
     expect(spreadSentence(backtestWithSpread())).toBe(
       'In 19 hours out of 20 the LightGBM model was within 4.13 GW of the actual load, so allow about ' +
         'that margin either way when you use it as a reference. Its largest miss was 11.31 GW. ' +
-        'On average it ran 35 MW too high, too little to correct for against a typical miss ' +
-        'of 1.20 GW.',
+        'On average it ran 35 MW too high, 3 % of its typical miss of 1.20 GW.',
     )
   })
 
-  it('names a large or negative lean, and none when it rounds to zero', () => {
+  it('gives the lean as a share of the typical miss, in either direction', () => {
     const lean = (bias: number, mae?: number) => {
       const data = backtestWithSpread()
       const lightgbm = { ...spreadFixture().lightgbm, bias_mwh: bias }
@@ -178,8 +177,12 @@ describe('error spread', () => {
           : { lightgbm: { overall: [{ scope_value: 'all', mae, mape: 3, n: 8760 }] } }
       return spreadSentence({ ...data, metrics, error_distribution: { lightgbm } })
     }
+    // The figures of the backtest report: bias 34.8 and MAE 1,611.5 MWh per hour.
+    expect(lean(34.8, 1611.47)).toMatch(
+      /On average it ran 35 MW too high, 2 % of its typical miss of 1\.61 GW\.$/,
+    )
     expect(lean(-300, 1200)).toMatch(
-      /On average it ran 300 MW too low, a lean worth correcting for against a typical miss of 1\.20 GW\.$/,
+      /On average it ran 300 MW too low, 25 % of its typical miss of 1\.20 GW\.$/,
     )
     expect(lean(0.3, 1200)).toMatch(/On average it ran neither high nor low\.$/)
     expect(lean(50)).toMatch(/On average it ran 50 MW too high\.$/)
@@ -195,8 +198,9 @@ describe('error spread', () => {
   it('names the backtest period, as a year only when it is one', () => {
     expect(backtestDays(backtestWithSpread())).toBe(365)
     expect(spreadCaveat(backtestWithSpread())).toBe(
-      'These figures cover one backtest year. The model has no weather input, so a cold ' +
-        'spell, a heat wave or a holiday pattern not seen in that time can bring larger misses.',
+      'These figures cover one backtest year. The LightGBM model has no weather input, so a ' +
+        'change in the weather after the cutoff is not anticipated, and holidays of single ' +
+        'states are not modelled, so such days are forecast as ordinary workdays.',
     )
     const short = { ...backtest(), first_day: '2026-11-01', last_day: '2026-11-30' }
     expect(spreadCaveat(short)).toMatch(/^These figures cover 30 backtest days\. /)

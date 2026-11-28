@@ -186,7 +186,7 @@ export function backtestDays(backtest: BacktestMetrics): number {
   return Math.round(span / 86_400_000) + 1
 }
 
-/** The model's lean in words, weighed against its mean absolute error when known. */
+/** The model's lean in words, as a share of its mean absolute error when known. */
 function biasClause(bias: number, mae: number | undefined): string {
   const mw = Math.round(bias)
   if (mw === 0) {
@@ -196,10 +196,8 @@ function biasClause(bias: number, mae: number | undefined): string {
   if (mae === undefined || mae <= 0) {
     return `${lean}.`
   }
-  const typical = `a typical miss of ${formatGW(mae, 2)}`
-  return Math.abs(bias) < 0.1 * mae
-    ? `${lean}, too little to correct for against ${typical}.`
-    : `${lean}, a lean worth correcting for against ${typical}.`
+  const share = Math.round((100 * Math.abs(bias)) / mae)
+  return `${lean}, ${String(share)} % of its typical miss of ${formatGW(mae, 2)}.`
 }
 
 /**
@@ -228,7 +226,8 @@ export function spreadCaveat(backtest: BacktestMetrics): string {
       ? 'one backtest year'
       : `${days.toLocaleString('en-GB')} backtest ${days === 1 ? 'day' : 'days'}`
   return (
-    `These figures cover ${span}. The model has no weather input, so a cold spell, a heat ` +
-    'wave or a holiday pattern not seen in that time can bring larger misses.'
+    `These figures cover ${span}. The LightGBM model has no weather input, so a change in ` +
+    'the weather after the cutoff is not anticipated, and holidays of single states are not ' +
+    'modelled, so such days are forecast as ordinary workdays.'
   )
 }
