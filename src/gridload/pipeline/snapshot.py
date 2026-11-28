@@ -94,9 +94,10 @@ def _copy(con: duckdb.DuckDBPyConnection, excluded: list[str]) -> None:
         "ORDER BY h.series_key, h.ts_utc",
         [SUM_DECIMALS, MEAN_DECIMALS, excluded],
     )
+    # Errors of the run itself have no series and are always kept.
     con.execute(
         "CREATE TABLE snap.load_log AS SELECT * FROM main.load_log "
-        "WHERE series_key NOT IN (SELECT unnest(?::VARCHAR[])) "
+        "WHERE (series_key IS NULL OR series_key NOT IN (SELECT unnest(?::VARCHAR[]))) "
         "AND run_id IN (SELECT run_id FROM main.load_runs "
         "ORDER BY started_at DESC LIMIT 30)",
         [excluded],

@@ -7,7 +7,7 @@ quarter hour for quarter-hour data, per hour for hourly data and forecasts.
 
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -196,17 +196,56 @@ class SeriesFreshness(BaseModel):
     label: str
     last_ts: datetime | None = Field(description="Start of the newest quarter hour")
     age_seconds: float | None = Field(
-        description="Seconds from the end of the newest quarter hour to now; "
-        "negative for forecast series that extend into the future"
+        description="Seconds from the end of the newest quarter hour to now; negative for "
+        "series published ahead of their delivery time (the SMARD grid load forecast and "
+        "the day-ahead price)"
     )
+
+
+RUN_STATUS = (
+    "Outcome of the run. `ok`: the data was loaded and every follow-up step succeeded; "
+    "the run can still have warnings. `partial`: fresh data was published, but an "
+    "error occurred that does not affect the newest data: a chunk of a week that ended "
+    "more than seven days ago could not be loaded, values were withdrawn from a recent "
+    "week of a series other than the grid load, or a follow-up step (forecast, backtest) "
+    "failed; `errors` is then above zero (a run stored before schema version 3 can be "
+    "`partial` without any logged error: a failed step was not logged then, and a "
+    "recent source gap made the run `partial`). `failed`: recent data could not be "
+    "loaded, "
+    "recent grid load values were withdrawn, or the run stopped with an unexpected "
+    "error. `aborted`: the run was interrupted and closed by the next run. `running`: "
+    "the run has not finished yet"
+)
+RUN_ISSUES = (
+    "Up to five errors and warnings of the run, errors first, in the order they were "
+    "logged. The counts in `errors` and `warnings` are the full numbers"
+)
+
+
+class RunIssue(BaseModel):
+    level: Literal["error", "warning"] = Field(
+        description="`error`: something failed. `warning`: a known state of the source "
+        "that the pipeline cannot change, such as quarter hours SMARD did not publish in a "
+        "week that ended in the last seven days; a warning does not change the run status"
+    )
+    series: str | None = Field(
+        description="Series key the issue belongs to; null for an error of the run itself, "
+        "such as a failed follow-up step"
+    )
+    message: str = Field(description="Short description, without source URLs")
 
 
 class LoadRunInfo(BaseModel):
     run_id: str
-    mode: str
-    status: str
+    mode: str = Field(
+        description="`incremental` (the hourly run and `gridload ingest`) or `backfill`"
+    )
+    status: str = Field(description=RUN_STATUS)
     started_at: datetime
     finished_at: datetime | None
+    errors: int = Field(description="Number of errors the run logged")
+    warnings: int = Field(description="Number of warnings the run logged")
+    issues: list[RunIssue] = Field(description=RUN_ISSUES)
 
 
 class LastForecast(BaseModel):

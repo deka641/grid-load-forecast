@@ -12,15 +12,22 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 - `GET /api/v1/backtest/metrics` returns the same figures per model in the new field `error_distribution`, computed like the error distribution of the backtest report. It is `null` for a backtest stored before this version.
 - Forecast runs in `/forecasts` and the last forecast in `/status` carry `served_model`: which values are the forecast of the day.
 - `scripts/stall_replay.py` replays a stall of the SMARD load before the cutoff and scores the forecast it leaves.
+- `last_load_run` in `GET /api/v1/status` counts the `errors` and `warnings` of the last pipeline run and lists the first five as `issues`, and the OpenAPI document describes each run status. The dashboard footer names the reason next to the run status, for example a day for which SMARD published no prices. `gridload status` lists `warnings_last_run` apart from `errors_last_run`, and `gridload run` prints both counts.
 
 ### Changed
 
 - The warehouse moves to schema version 2 on the first start (a new table for the error distribution; existing tables are unchanged). [Operate the pipeline](docs/how-to/operate.md) describes how to undo it.
+- The warehouse then moves to schema version 3, which lets the load log record errors that belong to no series, such as a failed forecast step, so they reach the status. The code before it keeps working on a migrated warehouse; [Operate the pipeline](docs/how-to/operate.md) describes how to undo it.
+- A gap that SMARD left in a week that ended in the last seven days is now a warning and no longer makes the run `partial`. A run with only warnings is `ok`, so a `partial` run always means that something failed, such as an older chunk or the forecast step.
+- The SMARD client asks only for gzip compression.
+- The command line help describes each command without markup, names the backtest refresh of `gridload run`, the errors and warnings in `gridload status` and the limits of `--days`, and `scripts/backtest.py --help` explains every option with its default.
 - The degraded notice on the dashboard says what the missing inputs mean for the values shown: that the baseline is shown in place of LightGBM, or, when LightGBM was kept with only the previous day's load missing, how much its error grew in a replay of short stalls (indicative figures, from one model trained before the replayed days). The previous text only said the forecast may be less accurate than the backtest suggests.
 - The forecast explanation states that the backtest assumes SMARD published every hour up to the cutoff on time.
 
 ### Fixed
 
+- The Python image upgrades libzstd1 to 1.5.7+dfsg-1+deb13u1, which fixes CVE-2026-124851 (high) in the Debian base image.
+- The OpenAPI description of `age_seconds` named only forecast series as negative; the day-ahead price is negative too, because it is published ahead of its delivery time.
 - When the list of forecast days failed together with other sections, the dashboard showed two Retry controls. The shared error notice now names the list of forecast days too, and its one Retry reloads everything that failed. A failure of the day list alone keeps its own note.
 - `gridload backtest --days` and `scripts/backtest.py --days` ended with a traceback for very large values. Both now reject windows longer than 36500 days with a clear message and exit code 2 before anything is written; `gridload backtest` also exits with 2 instead of 1 for windows shorter than seven days.
 - When the load stalled for more than six hours before the cutoff, or an input other than the previous day's load had a gap, including an isolated gap in older history, the forecast read the missing inputs as zero load and came out too low: in a replay of a 23 hour stall over 31 days (indicative, one model trained before the replayed days) it was on average 3.5 GW too low and worse than the baseline on 28 of 31 days. In that case the pipeline now serves the baseline (same hour last week) instead, and the dashboard names it in the headline, the chart and the notice.

@@ -83,10 +83,11 @@ def load(
 
     The load run gets its final status and ``finished_at`` once the follow-up steps
     are done, just before the snapshot that contains it is published. A failed
-    follow-up step (forecast, backtest) marks the run partial; a failed checkpoint
-    or publish marks it failed. The heartbeat records a success for ``ok`` and
-    ``partial``, so a withdrawal reported for a series other than the grid load
-    (see :mod:`gridload.pipeline.ingest`) does not make the pipeline unhealthy.
+    follow-up step (forecast, backtest) is logged as an error of the run and marks
+    the run partial; a failed checkpoint or publish marks it failed. The heartbeat
+    records a success for ``ok`` and ``partial``, so a withdrawal reported for a
+    series other than the grid load (see :mod:`gridload.pipeline.ingest`) does not
+    make the pipeline unhealthy.
     """
     series = select(keys, include_prices=settings.include_prices)
     excluded = [] if settings.include_prices else price_keys()
@@ -105,7 +106,8 @@ def load(
                 failed_steps = [] if post_ingest is None else post_ingest(con, settings, beat)
                 if failed_steps:
                     # Data is published, but a follow-up step failed: make that visible.
-                    result.errors.extend(f"step failed: {name}" for name in failed_steps)
+                    for name in failed_steps:
+                        ingestor.log_run_error(result, f"step failed: {name}")
                     if result.status == "ok":
                         result.status = "partial"
                 ingestor.finish(result.run_id, result.status)
@@ -126,7 +128,7 @@ def load(
 
 
 def status(settings: Settings) -> dict[str, Any]:
-    """Summarise the published snapshot: last runs, per-series coverage, recent errors.
+    """Summarise the published snapshot: last runs, coverage per series, issues of the last run.
 
     Reads ``serving.duckdb`` read-only, so it works while the pipeline is writing.
     """
@@ -144,10 +146,11 @@ def status(settings: Settings) -> dict[str, Any]:
             "SELECT series_key, min(ts_utc), max(ts_utc), count(*) FROM observations "
             "GROUP BY series_key ORDER BY series_key"
         ).fetchall()
-        errors = con.execute(
-            "SELECT series_key, chunk_ts, message FROM load_log "
+        issues = con.execute(
+            "SELECT status, series_key, chunk_ts, message FROM load_log "
             "WHERE status IN ('error', 'warning') "
-            "AND run_id = (SELECT run_id FROM load_runs ORDER BY started_at DESC LIMIT 1)"
+            "AND run_id = (SELECT run_id FROM load_runs ORDER BY started_at DESC LIMIT 1) "
+            "ORDER BY logged_at"
         ).fetchall()
     finally:
         con.close()
@@ -168,8 +171,13 @@ def status(settings: Settings) -> dict[str, Any]:
             {"series": c[0], "first": _iso(c[1]), "last": _iso(c[2]), "points": c[3]}
             for c in coverage
         ],
-        "errors_last_run": [{"series": e[0], "chunk": _iso(e[1]), "message": e[2]} for e in errors],
+        "errors_last_run": _issues(issues, "error"),
+        "warnings_last_run": _issues(issues, "warning"),
     }
+
+
+def _issues(rows: list[tuple[Any, ...]], level: str) -> list[dict[str, Any]]:
+    return [{"series": r[1], "chunk": _iso(r[2]), "message": r[3]} for r in rows if r[0] == level]
 
 
 def healthcheck(settings: Settings) -> bool:

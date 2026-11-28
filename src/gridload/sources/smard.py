@@ -196,8 +196,13 @@ class SmardClient:
 
     @classmethod
     def create(cls, base_url: str = DEFAULT_BASE_URL) -> SmardClient:
+        # Only gzip: the pipeline never needs the zstd or deflate decoders.
         http = httpx2.Client(
-            headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+            headers={
+                "User-Agent": USER_AGENT,
+                "Accept": "application/json",
+                "Accept-Encoding": "gzip",
+            },
             timeout=httpx2.Timeout(30.0),
             follow_redirects=False,
         )

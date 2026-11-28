@@ -26,10 +26,19 @@ not stored as values; the load log records how many are missing and where the
 gap starts. Any source or validation error is written to ``load_log`` and
 nothing is stored for that chunk.
 
+Errors and warnings: an error is something that did not work (a chunk that could
+not be loaded or was kept because of a withdrawal, an index that could not be
+read, a source that stopped answering, a failed follow-up step). A warning is a
+known state of the source that nothing in the pipeline can change: a gap in a
+completed week that ended within the last 7 days. Both are written to
+``load_log`` (``error`` or ``warning``); errors of the run itself, which belong to
+no series, have ``series_key`` NULL. Warnings never change the run status.
+
 Run status: ``failed`` if the run crashed, the source was unavailable, an index
 could not be read or a recent chunk (one that ended in the last 7 days, which
 includes the open chunk of an active series) failed; ``partial`` if only older chunks failed,
-including older chunks reloaded through ``refetch_weeks``; otherwise ``ok``. A chunk
+including older chunks reloaded through ``refetch_weeks``; otherwise ``ok``, also
+when the run has warnings. A chunk
 whose stored values were kept because the response withdrew some of them counts
 as recent only for the grid load, the forecast target: in any other series the
 stored data is intact, so the run is ``partial`` and the error stays in the log.
@@ -81,6 +90,7 @@ class RunResult:
     loaded: int = 0
     unchanged: int = 0
     errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
     recent_errors: int = 0
     rows_written: int = 0
     rows_removed: int = 0
@@ -140,7 +150,7 @@ class Ingestor:
             crashed = False
         except SourceUnavailableError as exc:
             crashed = False
-            result.errors.append(str(exc))
+            self.log_run_error(result, str(exc))
             result.recent_errors += 1
         finally:
             if crashed or result.recent_errors:
@@ -150,6 +160,11 @@ class Ingestor:
             if finish or crashed:
                 self.finish(result.run_id, result.status)
         return result
+
+    def log_run_error(self, result: RunResult, message: str) -> None:
+        """Record an error of the run itself, such as a failed follow-up step."""
+        result.errors.append(message)
+        self._log(result.run_id, None, None, status="error", rows=0, message=message)
 
     def finish(self, run_id: str, status: str) -> None:
         """Set the final status of a run (also used when a later step fails)."""
@@ -205,8 +220,9 @@ class Ingestor:
                 first = ms_to_datetime(first_missing).isoformat()
                 note = f"{kind}: {missing} quarter hours missing, first at {first}"
                 if not is_open and end > recent_ms:
-                    # A gap in a week that just ended is worth a look: run becomes partial.
-                    result.errors.append(f"{series.key}: {note}")
+                    # A gap in a week that just ended is worth a look, but it is the
+                    # source's state, not a failure: a warning, the status stays.
+                    result.warnings.append(f"{series.key}: {note}")
                     self._log(result.run_id, series, ts, status="warning", rows=0, message=note)
             # _store only reports withdrawals, which keep the stored values; a recent
             # one fails the run only for the forecast target.
@@ -402,7 +418,7 @@ class Ingestor:
     def _log(
         self,
         run_id: str,
-        series: Series,
+        series: Series | None,
         chunk_ts: int | None,
         *,
         status: str,
@@ -413,7 +429,7 @@ class Ingestor:
             "INSERT INTO load_log VALUES (?, ?, ?, ?, ?, ?, ?)",
             [
                 run_id,
-                series.key,
+                None if series is None else series.key,
                 None if chunk_ts is None else ms_to_datetime(chunk_ts),
                 status,
                 rows,

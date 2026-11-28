@@ -4,11 +4,11 @@
 
 ```bash
 docker compose ps                              # health of all services
-docker compose exec pipeline gridload status   # runs, coverage per series, errors of the last run
+docker compose exec pipeline gridload status   # runs, coverage per series, errors and warnings of the last run
 curl -s http://127.0.0.1:8460/api/v1/status    # what the dashboard sees
 ```
 
-A run with status `partial` loaded fresh data, but an older chunk or a follow-up step (forecast, backtest) failed, a week that just ended has a gap, or SMARD withdrew stored values from a recent week of a series other than the grid load (errors on chunks that ended more than seven days ago also count as `partial`); the details are in `gridload status` (errors and warnings of the last run) and in the pipeline log. `failed` means recent data could not be loaded, or recent grid load values were withdrawn, which the forecast depends on. A `partial` run counts as a success for the pipeline healthcheck (which also needs a load value younger than 12 hours), so a withdrawal that persists in a series other than the grid load shows up in the status, not as an unhealthy container.
+A run with status `partial` loaded fresh data, but an older chunk or a follow-up step (forecast, backtest) failed, or SMARD withdrew stored values from a recent week of a series other than the grid load (errors on chunks that ended more than seven days ago also count as `partial`). A `partial` run always has at least one error. A run stored before schema version 3 can be `partial` without any logged error: a failed follow-up step was not logged then, and a recent source gap made the run `partial`. A gap that SMARD left in a week that ended within the last seven days is a warning instead: nothing in the pipeline can fill it, so it does not change the status, and a run with only warnings is `ok`. Errors and warnings of the last run are listed apart in `gridload status` (`errors_last_run`, `warnings_last_run`), counted with the first five messages in `last_load_run` of `/api/v1/status`, named in the footer of the dashboard, and written to the pipeline log. An error that belongs to no series, such as `step failed: forecast`, has `series` null. `failed` means recent data could not be loaded, or recent grid load values were withdrawn, which the forecast depends on. A `partial` run counts as a success for the pipeline healthcheck (which also needs a load value younger than 12 hours), so a withdrawal that persists in a series other than the grid load shows up in the status, not as an unhealthy container.
 
 ## Keep the pipeline running before a delivery day
 
@@ -61,9 +61,21 @@ The command needs the warehouse exclusively; if the hourly run is active, wait u
 
 A run stored before schema version 2 has no error distribution. The pipeline treats such a run as due and recomputes the backtest with its first run after the update (at most one attempt a day, like the weekly refresh); until then the dashboard says that the spread follows with the next backtest. This command fills the distribution at once.
 
+## Undo schema version 3
+
+Schema version 3 allows `load_log.series_key` to be NULL, for errors of a run that belong to no series (a failed follow-up step, a source that stopped answering). It adds no column, so the code before it keeps working on a migrated warehouse: it reads the schema version as current and writes the same rows as before. To return a warehouse to version 2, stop the stack, keep a copy of `warehouse.duckdb`, and run:
+
+```sql
+DELETE FROM load_log WHERE series_key IS NULL;
+ALTER TABLE load_log ALTER COLUMN series_key SET NOT NULL;
+DELETE FROM schema_version WHERE version = 3;
+```
+
+This removes only the log rows of run errors without a series. The next start of the current code applies the migration again.
+
 ## Undo schema version 2
 
-Schema version 2 adds the table `backtest_errors` and changes no existing table, so the code before it keeps working on a migrated warehouse. To return a warehouse to version 1, stop the stack, keep a copy of `warehouse.duckdb`, and run these statements on it (for example with the DuckDB command line, or `duckdb.connect("warehouse.duckdb")` in Python):
+Undo schema version 3 first. Schema version 2 adds the table `backtest_errors` and changes no existing table, so the code before it keeps working on a migrated warehouse. To return a warehouse to version 1, stop the stack, keep a copy of `warehouse.duckdb`, and run these statements on it (for example with the DuckDB command line, or `duckdb.connect("warehouse.duckdb")` in Python):
 
 ```sql
 DROP TABLE backtest_errors;

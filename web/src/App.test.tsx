@@ -474,6 +474,39 @@ describe('Dashboard states', () => {
     ).toBeInTheDocument()
   })
 
+  it('names the reason of a pipeline run with errors or warnings', async () => {
+    const base = fx.status()
+    mockFetch(
+      routes({
+        '/api/v1/status': ok(
+          fx.status({
+            last_load_run: base.last_load_run && {
+              ...base.last_load_run,
+              status: 'partial',
+              errors: 1,
+              warnings: 1,
+              issues: [
+                { level: 'error', series: null, message: 'step failed: forecast' },
+                {
+                  level: 'warning',
+                  series: 'load',
+                  message:
+                    'source gap: 4 quarter hours missing, first at 2026-11-20T23:00:00+00:00',
+                },
+              ],
+            },
+          }),
+        ),
+      }),
+    )
+    renderApp()
+    expect(
+      await screen.findByText(
+        'Last pipeline run: partly succeeded, incremental run, finished 20 Nov 2026, 13:51 (1 error, 1 warning; step failed: forecast)',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('omits freshness and runs that do not exist yet', async () => {
     mockFetch(
       routes({

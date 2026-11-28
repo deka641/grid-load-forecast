@@ -41,9 +41,9 @@ CREATE TABLE load_runs (
 
 CREATE TABLE load_log (
     run_id       VARCHAR NOT NULL,
-    series_key   VARCHAR NOT NULL,
-    chunk_ts     TIMESTAMPTZ,            -- NULL for index-level errors
-    status       VARCHAR NOT NULL,       -- loaded | unchanged | error | warning
+    series_key   VARCHAR NOT NULL,       -- NULL allowed from version 3, for errors of the run itself
+    chunk_ts     TIMESTAMPTZ,            -- NULL for index-level errors and errors of the run itself
+    status       VARCHAR NOT NULL,       -- loaded | unchanged | error | warning (a warning does not change the run status)
     rows_written INTEGER NOT NULL DEFAULT 0,
     message      VARCHAR,
     logged_at    TIMESTAMPTZ NOT NULL
