@@ -6,6 +6,8 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-11-28
+
 ### Added
 
 - The dashboard section on accuracy shows how far the misses go for the model, the baseline and the SMARD forecast: the bias, the error that 19 hours out of 20 stay within, the largest miss and the share of hours more than 5 % off. A short reading says what margin to allow when the forecast is used as a reference, and that the figures cover one backtest period. A backtest stored before this version is recomputed by the pipeline after the update (at most one attempt a day, like the weekly refresh), so the spread appears without waiting for the weekly refresh.
@@ -146,7 +148,8 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 - Docker Compose stack with Caddy, healthchecks, memory limits, log rotation and non-root containers; local quality gates `make verify-fast` and `make verify` with style and secret scans; production-like check with image scan, and load test; seven-day wait period for new dependency versions.
 - Documentation: tutorial, how-to guides, reference and explanation.
 
-[Unreleased]: https://github.com/deka641/grid-load-forecast/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/deka641/grid-load-forecast/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/deka641/grid-load-forecast/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/deka641/grid-load-forecast/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/deka641/grid-load-forecast/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/deka641/grid-load-forecast/compare/v0.1.0...v0.1.1
