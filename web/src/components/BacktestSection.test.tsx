@@ -240,8 +240,14 @@ describe('Backtest error spread', () => {
   })
 
   it.each([
-    ['missing', fx.backtest()],
-    ['null', { ...fx.backtest(), error_distribution: null }],
+    // An API from before the field omits it.
+    [
+      'missing',
+      Object.fromEntries(
+        Object.entries(fx.backtest()).filter(([key]) => key !== 'error_distribution'),
+      ) as BacktestMetrics,
+    ],
+    ['null', fx.backtest()],
   ])('says the spread follows with the next run when the field is %s', async (_, body) => {
     serve(undefined, body)
     renderApp()

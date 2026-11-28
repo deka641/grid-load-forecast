@@ -93,5 +93,5 @@ def test_frontend_types_match_the_backtest_models() -> None:
     schema = (ROOT / "web" / "src" / "api" / "schema.d.ts").read_text(encoding="utf-8")
     for model in (BacktestErrorDistribution, BacktestMetrics):
         assert _ts_fields(schema, model.__name__) == set(model.model_fields)
-    # Optional in the frontend types, so that a response without it stays valid.
-    assert re.search(r"^ {12}error_distribution\?:", schema, re.M)
+    # Required and nullable: every response carries the field, null for an older run.
+    assert re.search(r"^ {12}error_distribution:", schema, re.M)

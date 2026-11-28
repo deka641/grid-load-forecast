@@ -167,7 +167,8 @@ export function errorDistribution(
 
 /** False for a run stored before the error distribution was recorded. */
 export function hasErrorDistribution(backtest: BacktestMetrics): boolean {
-  return backtest.error_distribution !== null && backtest.error_distribution !== undefined
+  // Also false when the field is absent, as in a response of an API before it.
+  return Boolean(backtest.error_distribution)
 }
 
 /** A mean signed error in whole MW (MWh per hour) with its sign, e.g. "+35"; zero has none. */

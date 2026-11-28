@@ -142,6 +142,7 @@ export function backtest(): BacktestMetrics {
     last_day: '2026-11-15',
     config: { retrain_every: 7, feature_cutoff_hours_before_origin: 2, days: 365 },
     metrics: { lightgbm: scopes(2.4), baseline_week: scopes(5.9) },
+    error_distribution: null,
   }
 }
 

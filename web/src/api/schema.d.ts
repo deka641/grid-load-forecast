@@ -230,9 +230,9 @@ export interface components {
             created_at: string;
             /**
              * Error Distribution
-             * @description Error distribution by model (lightgbm, baseline_week, tso), scored on the same hours as the model's overall metric; a model without scored hours is missing. Null for a run stored before the distribution was recorded; the next backtest run fills it
+             * @description Error distribution by model (lightgbm, baseline_week, tso), scored on the same hours as the model's overall metric; a model without scored hours or with a value that is not finite is missing. Null for a run stored before the distribution was recorded; the next backtest run fills it
              */
-            error_distribution?: {
+            error_distribution: {
                 [key: string]: components["schemas"]["BacktestErrorDistribution"];
             } | null;
             /**

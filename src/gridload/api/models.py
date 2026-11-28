@@ -172,11 +172,10 @@ class BacktestMetrics(BaseModel):
         description="Metrics by model, then by scope (overall, hour, day_type, overall_tso_hours)"
     )
     error_distribution: dict[str, BacktestErrorDistribution] | None = Field(
-        default=None,
         description="Error distribution by model (lightgbm, baseline_week, tso), scored on "
-        "the same hours as the model's overall metric; a model without scored hours is "
-        "missing. Null for a run stored before the distribution was recorded; the next "
-        "backtest run fills it",
+        "the same hours as the model's overall metric; a model without scored hours or with "
+        "a value that is not finite is missing. Null for a run stored before the distribution "
+        "was recorded; the next backtest run fills it",
     )
 
 
