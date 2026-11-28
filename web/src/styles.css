@@ -1445,7 +1445,10 @@ tr.narrow-only {
 }
 
 .held-hero > .notice {
+  gap: 8px;
+  max-width: none;
   margin-top: 8px;
+  padding-block: 10px;
 }
 
 .forecast-controls.held {
