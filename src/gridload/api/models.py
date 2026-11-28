@@ -225,7 +225,9 @@ class RunIssue(BaseModel):
 
 class LoadRunInfo(BaseModel):
     run_id: str
-    mode: str = Field(description="`incremental` (the hourly run) or `backfill`")
+    mode: str = Field(
+        description="`incremental` (the hourly run and `gridload ingest`) or `backfill`"
+    )
     status: str = Field(description=RUN_STATUS)
     started_at: datetime
     finished_at: datetime | None

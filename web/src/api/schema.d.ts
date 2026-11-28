@@ -414,7 +414,7 @@ export interface components {
             issues: components["schemas"]["RunIssue"][];
             /**
              * Mode
-             * @description `incremental` (the hourly run) or `backfill`
+             * @description `incremental` (the hourly run and `gridload ingest`) or `backfill`
              */
             mode: string;
             /** Run Id */
