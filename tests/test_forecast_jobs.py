@@ -174,9 +174,14 @@ def test_failing_steps_are_isolated(
 def test_short_history_skips_the_forecast(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     settings = _settings_with_warehouse(tmp_path, FIRST, date(2025, 1, 10))
     with connect(settings.warehouse_path) as con:
-        jobs.post_ingest_steps(con, settings, now=datetime(2025, 1, 10, 13, tzinfo=tz.BERLIN))
+        steps = jobs.post_ingest_steps(
+            con, settings, now=datetime(2025, 1, 10, 13, tzinfo=tz.BERLIN)
+        )
         assert con.execute("SELECT count(*) FROM forecast_runs").fetchone() == (0,)
-    assert "not enough training history" in caplog.text
+    message = "forecast for 2025-01-11 skipped: not enough training history"
+    assert steps.warnings == [message, jobs.BACKTEST_SKIPPED]
+    assert steps.failed == []
+    assert message in caplog.text
 
 
 def test_post_ingest_with_empty_warehouse(tmp_path: Path) -> None:

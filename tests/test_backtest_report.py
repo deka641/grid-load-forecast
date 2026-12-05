@@ -1,10 +1,11 @@
 import json
 import math
-from datetime import date
+from datetime import date, time, timedelta
 
 import numpy as np
 import pytest
 
+from gridload.forecast import calendar as cal
 from gridload.forecast import report
 from gridload.forecast.backtest import BacktestResult, error_stats, error_summary, metrics_for
 
@@ -98,3 +99,21 @@ def test_report_without_rows_has_no_error_distribution() -> None:
     empty = BacktestResult(date(2025, 1, 1), date(2025, 1, 2), {"retrain_every": 7, "seed": 42})
     assert json.loads(report.to_json(empty))["error_distribution"] == {}
     assert "## Error distribution" not in report.to_markdown(empty)
+
+
+def test_report_method_text_follows_the_origin_and_cutoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    text = report.to_markdown(_result_with_rows())
+    # The wording of the committed reports/backtest.md, unchanged by deriving the times.
+    assert (
+        "Each delivery day is forecast at 12:00 Europe/Berlin on the previous day, using only "
+        "hours that ended by 10:00 and assuming all of them had been published by 12:00. "
+    ) in text
+    assert "which a forecast at 12:00 on the day before would not have had" in text
+
+    monkeypatch.setattr(cal, "ORIGIN_LOCAL_TIME", time(11, 0))
+    monkeypatch.setattr(cal, "DATA_DELAY", timedelta(hours=3))
+    moved = report.to_markdown(_result_with_rows())
+    assert "forecast at 11:00 Europe/Berlin" in moved
+    assert "hours that ended by 08:00 and assuming all of them had been published by 11:00" in moved
+    assert "which a forecast at 11:00 on the day before" in moved
+    assert "12:00" not in moved.split("## Overall")[0]

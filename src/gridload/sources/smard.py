@@ -29,6 +29,13 @@ from gridload.timezones import BERLIN
 QUARTER_HOUR_MS = 15 * 60 * 1000
 RESOLUTION = "quarterhour"
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
+# Upper bound for one response body, checked while reading, both as received
+# (compressed) and as decoded, so a gzip bomb is stopped early. Measured on
+# 2026-12-05 with 12 live requests: the largest body was the grid load chunk of
+# the autumn clock change week (676 values) with 16,886 bytes; the other chunks
+# had 14,777 to 16,606 bytes, the index files 5,994 to 8,738 bytes. SMARD sent
+# all of them without compression. The limit is about 20 times the largest.
+MAX_RESPONSE_BYTES = 350_000
 
 
 class SourceError(RuntimeError):
@@ -182,6 +189,7 @@ class SmardClient:
         min_interval: float = 0.5,
         retries: int = 4,
         backoff: float = 1.0,
+        max_bytes: int = MAX_RESPONSE_BYTES,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -190,6 +198,7 @@ class SmardClient:
         self._min_interval = min_interval
         self._retries = retries
         self._backoff = backoff
+        self._max_bytes = max_bytes
         self._sleep = sleep
         self._clock = clock
         self._last_request: float | None = None
@@ -237,20 +246,43 @@ class SmardClient:
             retry_after = 0.0
             self._throttle()
             try:
-                response = self._client.get(url)
+                with self._client.stream("GET", url) as response:
+                    if response.status_code == 200:
+                        return self._read_body(url, response)
+                    error: str = f"HTTP {response.status_code}"
+                    if response.status_code not in RETRY_STATUS:
+                        raise SourceError(f"{url}: {error}")
+                    retry_after = _retry_after(response.headers.get("Retry-After"))
             except httpx2.TransportError as exc:
-                error: str = f"{type(exc).__name__}: {exc}"
-            else:
-                if response.status_code == 200:
-                    return response.content
-                error = f"HTTP {response.status_code}"
-                if response.status_code not in RETRY_STATUS:
-                    raise SourceError(f"{url}: {error}")
-                retry_after = _retry_after(response.headers.get("Retry-After"))
+                error = f"{type(exc).__name__}: {exc}"
             if attempt >= self._retries:
                 raise SourceError(f"{url}: {error} after {attempt + 1} attempts", transient=True)
             self._sleep(max(self._backoff * 2**attempt, retry_after))
             attempt += 1
+
+    def _read_body(self, url: str, response: httpx2.Response) -> bytes:
+        """Read the body and stop as soon as it exceeds ``max_bytes``.
+
+        ``num_bytes_downloaded`` counts the bytes as received, the decoded pieces
+        count them after gzip decoding. httpx2 decodes in steps of at most 1 MiB,
+        so no more than the limit plus one step is held in memory. An oversized
+        body is not retried: the next attempt would get the same file.
+        """
+        parts: list[bytes] = []
+        decoded = 0
+        for piece in response.iter_bytes():
+            decoded += len(piece)
+            parts.append(piece)
+            self._check_size(url, response.num_bytes_downloaded, decoded)
+        self._check_size(url, response.num_bytes_downloaded, decoded)
+        return b"".join(parts)
+
+    def _check_size(self, url: str, received: int, decoded: int) -> None:
+        if received > self._max_bytes or decoded > self._max_bytes:
+            raise SourceError(
+                f"{url}: response larger than the limit of {self._max_bytes} bytes "
+                f"(stopped after {received} bytes received, {decoded} bytes decoded)"
+            )
 
 
 def missing_points(frame: pl.DataFrame, chunk_ts: int, *, is_open: bool) -> tuple[int, int | None]:

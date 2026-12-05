@@ -1,4 +1,7 @@
+import gzip
+import hashlib
 import json
+import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -10,6 +13,7 @@ from hypothesis import strategies as st
 from gridload.config import USER_AGENT
 from gridload.series import BY_KEY, CATALOG, Series
 from gridload.sources.smard import (
+    MAX_RESPONSE_BYTES,
     QUARTER_HOUR_MS,
     ChunkValidationError,
     SmardClient,
@@ -403,3 +407,67 @@ def test_fetch_reads_any_file() -> None:
     fake = FakeSmard()
     payload = fake.client().fetch("/410/DE/410_DE_hour_1742770800000.json")
     assert payload == fixture_bytes("410_DE_hour_1742770800000.json")
+
+
+# Response size limit -----------------------------------------------------------------
+
+
+def streamed(payload: bytes, *, gzipped: bool, requests: list[str] | None = None) -> httpx2.Client:
+    """A client whose response body arrives in pieces, so the byte counters run as in production."""
+    wire = gzip.compress(payload) if gzipped else payload
+    headers = {"Content-Encoding": "gzip"} if gzipped else {}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if requests is not None:
+            requests.append(request.url.path)
+        pieces = [wire[i : i + 4096] for i in range(0, len(wire), 4096)]
+        return httpx2.Response(200, headers=headers, content=iter(pieces))
+
+    return httpx2.Client(transport=httpx2.MockTransport(handler))
+
+
+@pytest.mark.parametrize("gzipped", [False, True])
+def test_largest_measured_response_is_within_the_limit(gzipped: bool) -> None:
+    # The largest response measured live: the grid load chunk of an autumn clock change week.
+    body = fixture_bytes(chunk_name(LOAD, AUTUMN))
+    assert 16_000 < len(body) < MAX_RESPONSE_BYTES // 20 + 1_000
+    client = SmardClient(streamed(body, gzipped=gzipped), min_interval=0.0)
+    assert client.chunk(LOAD, AUTUMN).payload == body
+
+
+@pytest.mark.parametrize("gzipped", [False, True])
+def test_response_over_the_limit_is_a_permanent_source_error(gzipped: bool) -> None:
+    requests: list[str] = []
+    http = streamed(b"0" * 10_001, gzipped=gzipped, requests=requests)
+    client = SmardClient(http, min_interval=0.0, max_bytes=10_000, retries=3)
+    with pytest.raises(SourceError, match="larger than the limit of 10000 bytes") as caught:
+        client.chunk(LOAD, AUTUMN)
+    assert not caught.value.transient
+    assert len(requests) == 1
+
+
+def test_gzip_bomb_is_stopped_by_the_decoded_size() -> None:
+    # 50 MB of zeros arrive as about 50 kB of gzip, well below the limit on the wire.
+    client = SmardClient(streamed(b"0" * 50_000_000, gzipped=True), min_interval=0.0)
+    with pytest.raises(SourceError, match=r"limit of 350000 bytes") as caught:
+        client.index(LOAD)
+    received, decoded = (
+        int(n) for n in re.findall(r"(\d+) bytes (?:received|decoded)", str(caught.value))
+    )
+    # Stopped after at most one decoding step (1 MiB in httpx2) beyond the limit.
+    assert received < MAX_RESPONSE_BYTES < decoded <= MAX_RESPONSE_BYTES + 2**20
+
+
+def test_compressed_size_over_the_limit_is_a_source_error() -> None:
+    # Hash output does not compress: the gzip body is larger than the decoded one.
+    body = b"".join(hashlib.sha256(i.to_bytes(4)).digest() for i in range(313))[:9_990]
+    assert len(gzip.compress(body)) > 10_000
+    client = SmardClient(streamed(body, gzipped=True), min_interval=0.0, max_bytes=10_000)
+    with pytest.raises(
+        SourceError, match=r"stopped after \d+ bytes received, \d+ bytes decoded"
+    ) as caught:
+        client.index(LOAD)
+    received, decoded = (
+        int(n) for n in re.findall(r"(\d+) bytes (?:received|decoded)", str(caught.value))
+    )
+    assert decoded <= 10_000 < received
