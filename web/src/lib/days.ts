@@ -1,4 +1,4 @@
-import { localDay, wallClock } from './time'
+import { addDays, berlinParts, dayShort, localDay, wallClock } from './time'
 
 /** True when the hours span seven complete local days ending with `end`. */
 export function coversFullDays(stamps: readonly string[], start: string, end: string): boolean {
@@ -28,4 +28,55 @@ export function neighbours(days: readonly string[], current: string) {
  */
 export function dataAgeSeconds(ageSeconds: number, fetchedAt: number, now: number): number {
   return ageSeconds + Math.max(0, now - fetchedAt) / 1000
+}
+
+/**
+ * The newest day that is due at `instant`: the Berlin day of the instant, or the next day
+ * from the Berlin wall-clock time `from` ("HH:MM") on. Null if the instant cannot be read.
+ */
+export function dueDayAt(instant: string, from: string): string | null {
+  const epoch = Date.parse(instant)
+  if (Number.isNaN(epoch)) {
+    return null
+  }
+  const { day, time } = berlinParts(new Date(epoch))
+  return time >= from ? addDays(day, 1) : day
+}
+
+/**
+ * From this Berlin time on, the forecast for the next day is expected to be served. The
+ * pipeline computes it in the first hourly run after 12:00 that finds the load up to 10:00,
+ * and from 20:00 (DEGRADED_AFTER) without that load, so the run at 20:05 issues it at the
+ * latest unless no load of the 24 hours before the cutoff is available; one more hour covers
+ * that run and the publication of its snapshot.
+ */
+export const FORECAST_DUE_FROM = '21:00'
+
+/** The calendar days from `first` to `last`, as one phrase: "Wed 2 Dec 2026 and Thu 3 ...". */
+export function daysPhrase(first: string, last: string): string {
+  let count = 1
+  while (addDays(first, count) <= last) {
+    count += 1
+  }
+  return count === 1
+    ? dayShort(first)
+    : count === 2
+      ? `${dayShort(first)} and ${dayShort(last)}`
+      : `the ${String(count)} days from ${dayShort(first)} to ${dayShort(last)}`
+}
+
+/**
+ * The days after the newest forecast for which a forecast is due at `instant` but none is
+ * served, or null if the newest forecast is the one due (or a later one). Calendar days, so
+ * a clock change does not matter.
+ */
+export function missingForecastDays(
+  newest: string,
+  instant: string,
+): { first: string; last: string } | null {
+  const due = dueDayAt(instant, FORECAST_DUE_FROM)
+  if (due === null || newest >= due) {
+    return null
+  }
+  return { first: addDays(newest, 1), last: due }
 }

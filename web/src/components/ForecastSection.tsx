@@ -9,7 +9,7 @@ import type { ChartLayout } from '../charts/options'
 import type { Palette } from '../charts/palette'
 import { NOT_AVAILABLE, formatGW, formatPercent } from '../lib/format'
 import { MODELS, dayErrors, hasActuals, headlineParts } from '../lib/metrics'
-import { neighbours } from '../lib/days'
+import { daysPhrase, missingForecastDays, neighbours } from '../lib/days'
 import { hasInputGaps, loadMissingAfter, missingInputs, servedForecast } from '../lib/degraded'
 import { addDays, dayShort, offsetLabel, wallClock } from '../lib/time'
 import { KeyFigures } from './KeyFigures'
@@ -91,17 +91,30 @@ function skippedDaysNote(older: string | undefined, current: string): string | n
   if (first > last) {
     return null
   }
-  let count = 1
-  while (addDays(first, count) <= last) {
-    count += 1
+  return `No forecast was issued for ${daysPhrase(first, last)}.`
+}
+
+/**
+ * Shown while the newest forecast is older than the day due at the time of the status
+ * (see FORECAST_DUE_FROM), so the headline is not read as the forecast for today. It needs
+ * only the status, which is loaded before this section mounts, so it is in place from the
+ * first frame and nothing moves when the forecast arrives. It names the newest day, not
+ * the one shown, so it stays true when another day is chosen.
+ */
+function StaleForecastNote({ newest, now }: { newest: string | null; now: string }) {
+  if (newest === null) {
+    return null
   }
-  const days =
-    count === 1
-      ? dayShort(first)
-      : count === 2
-        ? `${dayShort(first)} and ${dayShort(last)}`
-        : `the ${String(count)} days from ${dayShort(first)} to ${dayShort(last)}`
-  return `No forecast was issued for ${days}.`
+  const missing = missingForecastDays(newest, now)
+  if (missing === null) {
+    return null
+  }
+  return (
+    <p className="notice notice-warn stale-forecast">
+      <strong>No forecast has been issued for {daysPhrase(missing.first, missing.last)}.</strong>{' '}
+      The newest forecast is for {dayShort(newest)}.
+    </p>
+  )
 }
 
 function DaySelector({
@@ -343,16 +356,24 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
       </p>
     )
   }
+  // The checks behind the inputs the model never lacks in training (ALLOWED_MISSING in the
+  // pipeline holds only lag_1d); with one of them failed, the run says so directly.
+  const unseen = checks.some((check) => ZERO_READ_CHECKS.has(check))
   return (
     <p>
       The values are LightGBM&apos;s output as computed. This forecast was stored before the
-      pipeline checked whether the model can handle the missing inputs; if a lag or mean other than
-      the load of the previous day was missing, the model read it as zero load and the forecast may
-      come out too low. The backtest figures assume complete inputs and do not apply to it. Compare
-      it with the baseline and the SMARD forecast.
+      pipeline checked whether the model can handle the missing inputs;{' '}
+      {unseen
+        ? 'a lag or mean other than the load of the previous day was missing, which the model read as zero load, so the forecast is likely to come out too low in the hours concerned.'
+        : 'if a lag or mean other than the load of the previous day was missing, the model read it as zero load and the forecast may come out too low.'}{' '}
+      The backtest figures assume complete inputs and do not apply to it. Compare it with the
+      baseline and the SMARD forecast.
     </p>
   )
 }
+
+/** Failed checks of a lag or mean that LightGBM never lacks in training. */
+const ZERO_READ_CHECKS = new Set(['lag_2d', 'lag_7d', 'lag_14d', 'mean_24h', 'mean_168h'])
 
 function ForecastView({ forecast }: { forecast: ForecastDay }) {
   const { points } = forecast
@@ -408,7 +429,11 @@ function ForecastView({ forecast }: { forecast: ForecastDay }) {
   )
 }
 
-export function ForecastSection() {
+/**
+ * `newest` is the delivery day of the newest forecast and `now` the time of the status
+ * response, both from the status, so the note on a missing forecast ignores the browser clock.
+ */
+export function ForecastSection({ newest, now }: { newest: string | null; now: string }) {
   // undefined: the newest day, which is the first of the day list once that is known.
   const [day, setDay] = useState<string | undefined>(undefined)
   const days = useForecastDays(true)
@@ -477,6 +502,7 @@ export function ForecastSection() {
       {hero}
       {/* With a forecast on screen, the shared notice cannot take the headline's place. */}
       {loaded && hostsNotice ? <SharedNotice /> : null}
+      <StaleForecastNote newest={newest} now={now} />
       <div className={daysFailed ? 'forecast-controls held' : 'forecast-controls'}>
         {shownDay !== undefined ? (
           <DaySelector days={list} current={shownDay} onSelect={setDay} />

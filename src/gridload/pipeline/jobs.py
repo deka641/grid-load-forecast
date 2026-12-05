@@ -4,6 +4,7 @@ import json
 import logging
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from datetime import time as clock_time
 from pathlib import Path
@@ -26,7 +27,17 @@ from gridload.sources.smard import SmardClient
 log = logging.getLogger(__name__)
 
 ClientFactory = Callable[[Settings], SmardClient]
-PostIngest = Callable[[duckdb.DuckDBPyConnection, Settings, Callable[[], None]], list[str]]
+
+
+@dataclass
+class StepReport:
+    """Outcome of the follow-up steps: steps that failed, and warnings for the run log."""
+
+    failed: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+
+PostIngest = Callable[[duckdb.DuckDBPyConnection, Settings, Callable[[], None]], StepReport]
 
 
 def default_client(settings: Settings) -> SmardClient:
@@ -84,7 +95,9 @@ def load(
     The load run gets its final status and ``finished_at`` once the follow-up steps
     are done, just before the snapshot that contains it is published. A failed
     follow-up step (forecast, backtest) is logged as an error of the run and marks
-    the run partial; a failed checkpoint or publish marks it failed. The heartbeat
+    the run partial; a warning of a step (a forecast skipped for missing recent load)
+    is logged as a warning of the run and leaves its status as it is; a failed
+    checkpoint or publish marks it failed. The heartbeat
     records a success for ``ok`` and ``partial``, so a withdrawal reported for a
     series other than the grid load (see :mod:`gridload.pipeline.ingest`) does not
     make the pipeline unhealthy.
@@ -103,10 +116,12 @@ def load(
                 series, mode=mode, since=since, refetch_weeks=refetch_weeks, finish=False
             )
             try:
-                failed_steps = [] if post_ingest is None else post_ingest(con, settings, beat)
-                if failed_steps:
+                steps = StepReport() if post_ingest is None else post_ingest(con, settings, beat)
+                for message in steps.warnings:
+                    ingestor.log_run_warning(result, message)
+                if steps.failed:
                     # Data is published, but a follow-up step failed: make that visible.
-                    for name in failed_steps:
+                    for name in steps.failed:
                         ingestor.log_run_error(result, f"step failed: {name}")
                     if result.status == "ok":
                         result.status = "partial"
@@ -197,7 +212,7 @@ def post_ingest_steps(
     settings: Settings,
     progress: Callable[[], None] | None = None,
     now: datetime | None = None,
-) -> list[str]:
+) -> StepReport:
     """Issue the day-ahead forecast when due and refresh a stale backtest.
 
     The forecast waits until the hour that ends at the cutoff (09:00 to 10:00
@@ -209,13 +224,17 @@ def post_ingest_steps(
     per ``BACKTEST_RETRY`` (state in ``backtest_attempt.json``), so a failing or
     empty backtest does not repeat every hour. Each step is isolated: a failure
     is logged, returned by name and does not stop the snapshot from being
-    published.
+    published. A forecast skipped because no load value of the 24 hours before
+    the cutoff is available is returned as a warning for the run log.
     """
     current = now or datetime.now(UTC)
     tick = progress or (lambda: None)
-    failed: list[str] = []
+    report = StepReport()
+    failed = report.failed
     try:
-        _forecast_step(con, current)
+        warning = _forecast_step(con, current)
+        if warning is not None:
+            report.warnings.append(warning)
     except Exception:
         log.exception("forecast step failed")
         failed.append("forecast")
@@ -232,7 +251,7 @@ def post_ingest_steps(
     except Exception:
         log.exception("backtest step failed")
         failed.append("backtest")
-    return failed
+    return report
 
 
 BACKTEST_RETRY = timedelta(hours=24)
@@ -255,27 +274,29 @@ def _write_attempt(path: Path, now: datetime) -> None:
 DEGRADED_AFTER = clock_time(20, 0)
 
 
-def _forecast_step(con: duckdb.DuckDBPyConnection, current: datetime) -> None:
+def _forecast_step(con: duckdb.DuckDBPyConnection, current: datetime) -> str | None:
+    """Issue the forecast when due. Returns a warning for the run log, or None."""
     day = service.due_delivery_day(con, current)
     if day is None:
-        return
+        return None
     load = service.load_history(con, "load")
     complete = load.has_hour_before(fcal.cutoff_for(day))
     late = current.astimezone(tz.BERLIN).time() >= DEGRADED_AFTER
     if not complete and not late:
         log.info("forecast for %s waits for data up to %s", day, fcal.cutoff_for(day))
-        return
+        return None
     if not complete and np.isnan(load.last_value(fcal.cutoff_for(day), DEGRADED_MAX_AGE_HOURS)):
-        log.warning(
-            "forecast for %s skipped: no load data in the %s h before the cutoff",
-            day,
-            DEGRADED_MAX_AGE_HOURS,
+        # Shown as logged in the footer of the dashboard and by gridload status.
+        warning = (
+            f"forecast for {day.isoformat()} skipped: no load value in the "
+            f"{DEGRADED_MAX_AGE_HOURS} hours before the cutoff"
         )
-        return
+        log.warning(warning)
+        return warning
     run_id = service.issue_forecast(con, day, now=current, degraded=not complete)
     if run_id is None:
         log.warning("forecast for %s skipped: not enough training history", day)
-        return
+        return None
     row = con.execute("SELECT details FROM forecast_runs WHERE run_id = ?", [run_id]).fetchone()
     details = json.loads(row[0]) if row else {}
     checks = details.get("degraded_checks", [])
@@ -284,6 +305,7 @@ def _forecast_step(con: duckdb.DuckDBPyConnection, current: datetime) -> None:
     if fallback:
         note += f"; LightGBM not used, baseline served (missing: {', '.join(fallback)})"
     log.info("forecast issued for delivery day %s%s", day, note)
+    return None
 
 
 def backtest(settings: Settings, *, days: int) -> str:

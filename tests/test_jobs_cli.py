@@ -9,9 +9,13 @@ from pathlib import Path
 
 import duckdb
 import pytest
+from fastapi.testclient import TestClient
 
 from gridload import cli
+from gridload import timezones as tz
+from gridload.api.app import create_app
 from gridload.config import Settings
+from gridload.forecast import service
 from gridload.pipeline import heartbeat, jobs
 from gridload.pipeline.db import connect
 from gridload.pipeline.ingest import Ingestor, RunResult
@@ -58,9 +62,11 @@ def test_load_publishes_snapshot_and_heartbeat(
     monkeypatch.setattr(heartbeat, "now_iso", FIXTURE_NOW.isoformat)
     calls: list[str] = []
 
-    def post(_con: duckdb.DuckDBPyConnection, _s: Settings, _tick: Callable[[], None]) -> list[str]:
+    def post(
+        _con: duckdb.DuckDBPyConnection, _s: Settings, _tick: Callable[[], None]
+    ) -> jobs.StepReport:
         calls.append("post")
-        return []
+        return jobs.StepReport()
 
     result = jobs.load(
         settings,
@@ -319,7 +325,7 @@ def test_prices_loaded_earlier_disappear_when_switched_off(tmp_path: Path, fake:
 def test_failure_after_ingest_marks_run_failed(settings: Settings, fake: FakeSmard) -> None:
     def broken(
         _con: duckdb.DuckDBPyConnection, _settings: Settings, _tick: Callable[[], None]
-    ) -> list[str]:
+    ) -> jobs.StepReport:
         raise RuntimeError("forecast failed")
 
     with pytest.raises(RuntimeError, match="forecast failed"):
@@ -359,7 +365,7 @@ def test_failed_follow_up_step_makes_the_run_partial(settings: Settings, fake: F
         mode="backfill",
         keys=["load"],
         client_factory=lambda _s: fake.client(),
-        post_ingest=lambda _con, _s, _tick: ["backtest"],
+        post_ingest=lambda _con, _s, _tick: jobs.StepReport(failed=["backtest"]),
     )
     assert result.status == "partial"
     assert result.errors == ["step failed: backtest"]
@@ -394,7 +400,7 @@ def test_source_gap_is_a_warning_and_a_failed_step_an_error(
             mode="incremental",
             keys=["load"],
             client_factory=lambda _s: fake.client(),
-            post_ingest=lambda _con, _s, _tick: failed,
+            post_ingest=lambda _con, _s, _tick: jobs.StepReport(failed=failed),
         )
 
     only_gap = run([])
@@ -421,7 +427,7 @@ def test_failed_step_after_a_partial_ingest_keeps_partial(
         keys=["load"],
         refetch_weeks=2,
         client_factory=lambda _s: fake.client(),
-        post_ingest=lambda _con, _s, _tick: ["forecast"],
+        post_ingest=lambda _con, _s, _tick: jobs.StepReport(failed=["forecast"]),
     )
     assert result.status == "partial"
     assert result.errors[-1] == "step failed: forecast"
@@ -436,11 +442,11 @@ def test_run_finishes_after_the_follow_up_steps(
 
     def steps(
         con: duckdb.DuckDBPyConnection, _settings: Settings, _tick: Callable[[], None]
-    ) -> list[str]:
+    ) -> jobs.StepReport:
         row = con.execute("SELECT status, finished_at FROM load_runs").fetchone()
         assert row is not None
         seen.append((*row, clock()))
-        return []
+        return jobs.StepReport()
 
     result = jobs.load(
         settings,
@@ -547,3 +553,33 @@ def test_load_uses_the_wall_clock(
     assert beat is not None
     assert beat.last_success is not None
     assert before <= datetime.fromisoformat(beat.last_success) <= after
+
+
+def test_forecast_skipped_for_missing_load_is_a_run_warning(
+    settings: Settings, fake: FakeSmard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The recorded load ends on 20 Nov; at 20:30 on 22 Nov the forecast for 23 Nov is due
+    # without the cutoff hour, and no load value of the 24 hours before the cutoff exists.
+    monkeypatch.setattr(service, "backtest_is_stale", lambda _con, _now: False)
+    now = datetime(2026, 11, 22, 20, 30, tzinfo=tz.BERLIN)
+    result = jobs.load(
+        settings,
+        mode="backfill",
+        keys=["load"],
+        client_factory=lambda _s: fake.client(),
+        post_ingest=lambda con, s, tick: jobs.post_ingest_steps(con, s, tick, now=now),
+    )
+    message = "forecast for 2026-11-23 skipped: no load value in the 24 hours before the cutoff"
+    assert (result.status, result.errors, result.warnings) == ("ok", [], [message])
+    with connect(settings.warehouse_path) as con:
+        assert con.execute("SELECT status FROM load_runs").fetchall() == [("ok",)]
+        assert con.execute("SELECT count(*) FROM forecast_runs").fetchone() == (0,)
+    report = jobs.status(settings)
+    assert report["runs"][0]["status"] == "ok"
+    assert report["errors_last_run"] == []
+    assert report["warnings_last_run"] == [{"series": None, "chunk": None, "message": message}]
+    response = TestClient(create_app(settings)).get("/api/v1/status")
+    assert response.status_code == 200
+    run = response.json()["last_load_run"]
+    assert (run["status"], run["errors"], run["warnings"]) == ("ok", 0, 1)
+    assert run["issues"] == [{"level": "warning", "series": None, "message": message}]

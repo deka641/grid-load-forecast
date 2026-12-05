@@ -76,7 +76,10 @@ export function Dashboard() {
       // One notice for a failure behind several sections, instead of one per section. The
       // first section it covers shows it in the place of its content.
       <SharedFailureContext value={shared}>
-        <ForecastSection />
+        <ForecastSection
+          newest={status.data.last_forecast?.delivery_day ?? null}
+          now={status.data.generated_at}
+        />
         <BacktestSection />
         <ContextSection
           today={localDay(status.data.generated_at)}

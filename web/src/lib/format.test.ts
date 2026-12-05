@@ -48,6 +48,17 @@ describe('describeRunIssues', () => {
     expect(describeRunIssues(run, labels, time)).toBe('2 errors, 3 warnings; step failed: forecast')
   })
 
+  it('shows a skipped forecast, a warning of the run itself, without a series', () => {
+    const message =
+      'forecast for 2026-12-02 skipped: no load value in the 24 hours before the cutoff'
+    const run = {
+      errors: 0,
+      warnings: 1,
+      issues: [{ level: 'warning' as const, series: null, message }],
+    }
+    expect(describeRunIssues(run, labels, time)).toBe(`1 warning; ${message}`)
+  })
+
   it('keeps an unknown series key and copes without listed issues', () => {
     const run = {
       errors: 1,

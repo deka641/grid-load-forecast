@@ -2,16 +2,8 @@ import type { BacktestMetrics, ForecastPoint } from '../api/client'
 import { MODELS, forecastPeak, mapeByHour } from '../lib/metrics'
 import type { ForecastKey } from '../lib/metrics'
 import { NOT_AVAILABLE } from '../lib/format'
-import {
-  addDays,
-  berlinParts,
-  dayShort,
-  hourLabels,
-  localDay,
-  offsetChange,
-  offsetLabel,
-  wallClock,
-} from '../lib/time'
+import { dueDayAt } from '../lib/days'
+import { dayShort, hourLabels, localDay, offsetChange, offsetLabel, wallClock } from '../lib/time'
 import type { EChartsCoreOption } from './echarts'
 import type { Palette } from './palette'
 
@@ -661,12 +653,7 @@ export function lastValueIndex(values: readonly (number | null)[]): number {
  * due day at `instant`, or null if the timestamp cannot be read.
  */
 export function newestDueDay(instant: string): string | null {
-  const epoch = Date.parse(instant)
-  if (Number.isNaN(epoch)) {
-    return null
-  }
-  const { day, time } = berlinParts(new Date(epoch))
-  return time >= '19:00' ? addDays(day, 1) : day
+  return dueDayAt(instant, '19:00')
 }
 
 export type PriceGapKind = 'pending' | 'source'

@@ -475,7 +475,7 @@ export interface components {
         RunIssue: {
             /**
              * Level
-             * @description `error`: something failed. `warning`: a known state of the source that the pipeline cannot change, such as quarter hours SMARD did not publish in a week that ended in the last seven days; a warning does not change the run status
+             * @description `error`: something failed. `warning`: a known state of the source that the pipeline cannot change, such as quarter hours SMARD did not publish in a week that ended in the last seven days, or a forecast skipped because no load value of the 24 hours before the cutoff is available; a warning does not change the run status
              * @enum {string}
              */
             level: "error" | "warning";
@@ -486,7 +486,7 @@ export interface components {
             message: string;
             /**
              * Series
-             * @description Series key the issue belongs to; null for an error of the run itself, such as a failed follow-up step
+             * @description Series key the issue belongs to; null for an error or warning of the run itself, such as a failed follow-up step or a skipped forecast
              */
             series: string | null;
         };
