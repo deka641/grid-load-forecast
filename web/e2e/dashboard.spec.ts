@@ -586,7 +586,7 @@ for (const scheme of ['light', 'dark'] as const) {
       // It names the newest day, so it stays as it is when another day is chosen.
       await page.getByRole('button', { name: 'Previous day' }).click()
       await expect(page.getByLabel('Delivery day')).toHaveValue('2026-11-15')
-      await expect(note).toContainText('the newest one, for Mon 16 Nov 2026.')
+      await expect(note).toContainText('The newest forecast is for Mon 16 Nov 2026.')
       await expectNoSeriousAxe(page)
       expect(problems).toEqual([])
       await context.close()
