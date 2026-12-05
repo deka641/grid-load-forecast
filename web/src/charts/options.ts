@@ -223,6 +223,39 @@ function glow(palette: Palette, blur: number) {
   return palette.glow === 'transparent' ? {} : { shadowColor: palette.glow, shadowBlur: blur }
 }
 
+/** Alpha of the wash at the line: about 15 % in a theme without glow, 20 % in one with. */
+const WASH_LIGHT = '26'
+const WASH_DARK = '33'
+
+/**
+ * A faint vertical wash under a line in its own colour, fading to nothing at the bottom of
+ * the plot. The value axis does not start at zero, so the wash stays faint: it gives the
+ * chart depth and must not read as an area that stands for a quantity. It needs a colour
+ * in #rrggbb form; any other form gets no wash.
+ */
+function wash(color: string, palette: Palette) {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) {
+    return {}
+  }
+  const top = palette.glow === 'transparent' ? WASH_LIGHT : WASH_DARK
+  return {
+    areaStyle: {
+      origin: 'start' as const,
+      color: {
+        type: 'linear' as const,
+        x: 0,
+        y: 0,
+        x2: 0,
+        y2: 1,
+        colorStops: [
+          { offset: 0, color: color + top },
+          { offset: 1, color: color + '00' },
+        ],
+      },
+    },
+  }
+}
+
 function lineSeries(
   name: string,
   data: (number | null)[],
@@ -230,6 +263,7 @@ function lineSeries(
   palette: Palette,
   z: number,
   glowBlur = 0,
+  washed = false,
 ) {
   return {
     type: 'line',
@@ -250,6 +284,7 @@ function lineSeries(
       ...(glowBlur > 0 ? glow(palette, glowBlur) : {}),
     },
     itemStyle: { color: spec.color(palette) },
+    ...(washed ? wash(spec.color(palette), palette) : {}),
     emphasis: { disabled: true },
   }
 }
@@ -463,6 +498,8 @@ export function forecastOption(
         z[s.key],
         // The model line glows where the theme has a glow, so the forecast leads the chart.
         s.key === 'lightgbm' ? 8 : 0,
+        // The served forecast has a wash under its line, which draws in with the line.
+        s.key === served,
       ),
       animationDelay: DRAW_ORDER[s.key] * DRAW_STAGGER_MS,
       ...(i === 0
