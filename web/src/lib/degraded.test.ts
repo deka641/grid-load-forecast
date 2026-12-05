@@ -1,4 +1,5 @@
-import { joinWords, missingInputs } from './degraded'
+import type { ForecastRunInfo } from '../api/client'
+import { hasInputGaps, joinWords, loadMissingAfter, missingInputs } from './degraded'
 
 describe('joinWords', () => {
   it('joins one, two and more words', () => {
@@ -56,5 +57,63 @@ describe('missingInputs', () => {
     expect(missingInputs(null)).toEqual([])
     expect(missingInputs(undefined)).toEqual([])
     expect(missingInputs([])).toEqual([])
+  })
+})
+
+function run(extra: Partial<ForecastRunInfo>): ForecastRunInfo {
+  return {
+    run_id: 'fc',
+    issued_at: '2026-11-20T12:00:00+01:00',
+    created_at: '2026-11-20T20:05:00+01:00',
+    ...extra,
+  }
+}
+
+describe('hasInputGaps', () => {
+  it('is true for a degraded run or a day served by the baseline', () => {
+    expect(hasInputGaps(run({ degraded: true, served_model: 'lightgbm' }))).toBe(true)
+    expect(hasInputGaps(run({ degraded: false, served_model: 'baseline_week' }))).toBe(true)
+    expect(hasInputGaps(run({ degraded: null, served_model: 'baseline_week' }))).toBe(true)
+    expect(hasInputGaps(run({ degraded: false, served_model: 'lightgbm' }))).toBe(false)
+    expect(hasInputGaps(run({ degraded: null, served_model: null }))).toBe(false)
+    expect(hasInputGaps(run({}))).toBe(false)
+    expect(hasInputGaps(undefined)).toBe(false)
+  })
+})
+
+describe('loadMissingAfter', () => {
+  const stalled = ['cutoff_hour_missing', 'lag_1d']
+  const after = (last: string | null | undefined, checks: string[] | null = stalled) =>
+    loadMissingAfter(
+      run(
+        last === undefined
+          ? { degraded_checks: checks }
+          : { degraded_checks: checks, last_load_ts: last },
+      ),
+    )
+
+  it('names the end of the newest load hour after a stall', () => {
+    expect(after('2026-11-20T01:00:00+01:00')).toBe('02:00 (UTC+1) on Fri 20 Nov 2026')
+    // The newest hour can lie on an earlier day.
+    expect(after('2026-11-19T23:00:00+01:00')).toBe('00:00 (UTC+1) on Fri 20 Nov 2026')
+  })
+
+  it('follows the clock changes', () => {
+    expect(after('2026-03-29T01:00:00+01:00')).toBe('03:00 (UTC+2) on Sun 29 Mar 2026')
+    expect(after('2026-10-25T01:00:00+02:00')).toBe('02:00 (UTC+2) on Sun 25 Oct 2026')
+    expect(after('2026-10-25T02:00:00+02:00')).toBe('02:00 (UTC+1) on Sun 25 Oct 2026')
+  })
+
+  it('names nothing when the hour before the cutoff was present', () => {
+    // A gap in older history: the newest hour is 09:00 to 10:00, as by design.
+    expect(after('2026-11-20T09:00:00+01:00', ['lag_14d'])).toBeNull()
+    expect(after('2026-11-20T09:00:00+01:00', [])).toBeNull()
+  })
+
+  it('names nothing when the run does not carry the newest hour', () => {
+    expect(after(null)).toBeNull()
+    expect(after(undefined)).toBeNull()
+    expect(after('yesterday')).toBeNull()
+    expect(after('2026-11-20T01:00:00+01:00', null)).toBeNull()
   })
 })

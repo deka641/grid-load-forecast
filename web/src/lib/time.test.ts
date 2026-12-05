@@ -4,6 +4,7 @@ import {
   dayLong,
   dayPlain,
   dayShort,
+  hourEndBerlin,
   hourLabels,
   localDay,
   offsetChange,
@@ -59,5 +60,21 @@ describe('hourLabels and offsetChange', () => {
     expect(offsetChange(['2026-11-20T00:00:00+01:00', '2026-11-20T01:00:00+01:00'])).toBe(-1)
     expect(offsetChange([])).toBe(-1)
     expect(hourLabels([])).toEqual([])
+  })
+})
+
+describe('hourEndBerlin', () => {
+  it('ends an hour with the Berlin offset of its end, also across clock changes', () => {
+    expect(hourEndBerlin('2026-11-19T02:00:00+01:00')).toBe('2026-11-19T03:00:00+01:00')
+    expect(hourEndBerlin('2026-11-19T23:00:00+01:00')).toBe('2026-11-20T00:00:00+01:00')
+    // Spring: 02:00 does not exist, so the hour from 01:00 (UTC+1) ends at 03:00 (UTC+2).
+    expect(hourEndBerlin('2026-03-29T01:00:00+01:00')).toBe('2026-03-29T03:00:00+02:00')
+    // Autumn: 02:00 occurs twice.
+    expect(hourEndBerlin('2026-10-25T01:00:00+02:00')).toBe('2026-10-25T02:00:00+02:00')
+    expect(hourEndBerlin('2026-10-25T02:00:00+02:00')).toBe('2026-10-25T02:00:00+01:00')
+    expect(hourEndBerlin('2026-10-25T02:00:00+01:00')).toBe('2026-10-25T03:00:00+01:00')
+    // A timestamp in UTC is read as the same instant.
+    expect(hourEndBerlin('2026-11-19T01:00:00Z')).toBe('2026-11-19T03:00:00+01:00')
+    expect(hourEndBerlin('not a time')).toBeNull()
   })
 })

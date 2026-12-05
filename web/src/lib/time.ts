@@ -124,6 +124,24 @@ export function berlinParts(instant: Date): { day: string; time: string } {
   }
 }
 
+/**
+ * The end of the hour that starts at `ts`, as an ISO timestamp with the Berlin offset of that
+ * instant, so that clock changes are respected: the hour from 01:00 (UTC+1) on the spring
+ * clock-change day ends at 03:00 (UTC+2). Null if `ts` is not a timestamp.
+ */
+export function hourEndBerlin(ts: string): string | null {
+  const start = Date.parse(ts)
+  if (Number.isNaN(start)) {
+    return null
+  }
+  const end = start + 3_600_000
+  const { day, time } = berlinParts(new Date(end))
+  const offset = Math.round((Date.parse(`${day}T${time}:00Z`) - end) / 60_000)
+  const sign = offset < 0 ? '-' : '+'
+  const abs = Math.abs(offset)
+  return `${day}T${time}:00${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
+}
+
 /** "20 Nov 2026, 10:45" in Berlin time for any ISO timestamp or instant. */
 export function dateTimeBerlin(value: string | Date, addMinutes = 0): string {
   const instant = new Date(typeof value === 'string' ? Date.parse(value) : value.getTime())

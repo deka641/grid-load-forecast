@@ -12,7 +12,12 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from gridload.api.app import create_app
-from gridload.api.models import BacktestErrorDistribution, BacktestMetrics
+from gridload.api.models import (
+    BacktestErrorDistribution,
+    BacktestMetrics,
+    ForecastRunInfo,
+    LastForecast,
+)
 from gridload.config import Settings
 from gridload.forecast import backtest, report, service
 from gridload.pipeline import snapshot
@@ -95,3 +100,23 @@ def test_frontend_types_match_the_backtest_models() -> None:
         assert _ts_fields(schema, model.__name__) == set(model.model_fields)
     # Required and nullable: every response carries the field, null for an older run.
     assert re.search(r"^ {12}error_distribution:", schema, re.M)
+
+
+def test_last_load_ts_reaches_the_frontend_in_the_format_it_reads(tmp_path: Path) -> None:
+    """The degraded notice reads runs.lightgbm.last_load_ts as the start of an hour with the
+    Berlin offset; the producer, the API models and the frontend types use that name."""
+    con = synthetic.warehouse(date(2025, 1, 1), date(2025, 4, 30))
+    assert service.issue_forecast(con, date(2025, 4, 30), degraded=True) is not None
+    settings = Settings(data_dir=tmp_path)
+    snapshot.publish(con, settings.serving_path)
+    client = TestClient(create_app(settings))
+    runs = client.get("/api/v1/forecasts", params={"delivery_day": "2025-04-30"}).json()["runs"]
+    value = runs["lightgbm"]["last_load_ts"]
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:00:00\+0[12]:00", value), value
+    assert client.get("/api/v1/status").json()["last_forecast"]["last_load_ts"] == value
+
+    schema = (ROOT / "web" / "src" / "api" / "schema.d.ts").read_text(encoding="utf-8")
+    for model in (ForecastRunInfo, LastForecast):
+        assert _ts_fields(schema, model.__name__) == set(model.model_fields)
+    notice = (ROOT / "web" / "src" / "lib" / "degraded.ts").read_text(encoding="utf-8")
+    assert "run.last_load_ts" in notice

@@ -10,7 +10,7 @@ import type { Palette } from '../charts/palette'
 import { NOT_AVAILABLE, formatGW, formatPercent } from '../lib/format'
 import { MODELS, dayErrors, hasActuals, headlineParts } from '../lib/metrics'
 import { neighbours } from '../lib/days'
-import { missingInputs, servedForecast } from '../lib/degraded'
+import { hasInputGaps, loadMissingAfter, missingInputs, servedForecast } from '../lib/degraded'
 import { addDays, dayShort, offsetLabel, wallClock } from '../lib/time'
 import { KeyFigures } from './KeyFigures'
 import { Legend } from './Legend'
@@ -253,14 +253,18 @@ function ForecastTable({ forecast }: { forecast: ForecastDay }) {
  */
 function DegradedNotice({ forecast }: { forecast: ForecastDay }) {
   const run = forecast.runs.lightgbm
-  if (run === undefined || (run.degraded !== true && run.served_model !== 'baseline_week')) {
+  if (!hasInputGaps(run)) {
     return null
   }
   const missing = missingInputs(run.degraded_checks)
+  const after = loadMissingAfter(run)
   return (
     <div className="notice notice-warn degraded">
       <p>
         <strong>Computed with incomplete load data.</strong>{' '}
+        {after === null
+          ? null
+          : `The newest load value available ended at ${after}, so the forecast was made without the load values after that time. `}
         {missing.length === 0
           ? 'Some of its inputs were missing when this forecast was issued.'
           : 'When this forecast was issued, these inputs were missing:'}
