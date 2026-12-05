@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Production-like check: build the images, start an isolated stack on port 8461
+# Production-like check: build the images, start an isolated stack on port 8531
 # with a copy of the local data, and verify health, headers, sizes and caching.
-# The live stack (project grid-load-forecast, port 8460, its images and volume)
+# The live stack (project grid-load-forecast, port 8530, its images and volume)
 # is not touched: the check stack has its own project name, port and image tags.
 set -euo pipefail
 
 PROJECT=grid-load-forecast-check
-BASE=http://127.0.0.1:8461
+BASE=http://127.0.0.1:8531
 DATA_DIR=${GRIDLOAD_DATA_DIR:-data}
 COMPOSE=(docker compose -p "$PROJECT" -f compose.yaml -f compose.check.yaml)
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -15,8 +15,8 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # Remove a previous check stack first (it is left running for the load test).
 "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
-listeners=$(ss -Hltn 'sport = :8461') || fail "ss failed"
-[[ -z "$listeners" ]] || fail "port 8461 is in use"
+listeners=$(ss -Hltn 'sport = :8531') || fail "ss failed"
+[[ -z "$listeners" ]] || fail "port 8531 is in use"
 "${COMPOSE[@]}" build --quiet
 "${COMPOSE[@]}" create --quiet-pull >/dev/null
 # Copy the snapshot into the isolated volume before the API starts.

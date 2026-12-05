@@ -91,7 +91,7 @@ services:
     # Caddy listens on 8080, so it runs without root and without capabilities.
     user: "10002:10002"
     ports:
-      - "127.0.0.1:8460:8080"
+      - "127.0.0.1:8530:8080"
     # default carries the published port; backend reaches the API at a fixed address,
     # the only one the API trusts for X-Forwarded-For.
     networks:

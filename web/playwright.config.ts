@@ -10,5 +10,5 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: 'list',
-  use: { browserName: 'chromium', baseURL: 'http://127.0.0.1:8471' },
+  use: { browserName: 'chromium', baseURL: 'http://127.0.0.1:8532' },
 })
