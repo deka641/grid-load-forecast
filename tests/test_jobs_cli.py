@@ -585,6 +585,35 @@ def test_forecast_skipped_for_missing_load_is_a_run_warning(
     assert run["issues"] == [{"level": "warning", "series": None, "message": message}]
 
 
+def test_forecast_skipped_for_short_training_history_is_a_run_warning(
+    settings: Settings, fake: FakeSmard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two weeks of load ending on 20 Nov: at 20:30 on 21 Nov the forecast for 22 Nov is
+    # due as degraded (a load value lies in the 24 hours before the cutoff), but two
+    # weeks are too short to train the model.
+    monkeypatch.setattr(service, "backtest_is_stale", lambda _con, _now: False)
+    load = BY_KEY["load"]
+    fake.use_index(load, recorded_chunks(load)[-2:])
+    now = datetime(2026, 11, 21, 20, 30, tzinfo=tz.BERLIN)
+    result = jobs.load(
+        settings,
+        mode="backfill",
+        keys=["load"],
+        client_factory=lambda _s: fake.client(),
+        post_ingest=lambda con, s, tick: jobs.post_ingest_steps(con, s, tick, now=now),
+    )
+    message = "forecast for 2026-11-22 skipped: not enough training history"
+    assert (result.status, result.errors, result.warnings) == ("ok", [], [message])
+    with connect(settings.warehouse_path) as con:
+        assert con.execute("SELECT status FROM load_runs").fetchall() == [("ok",)]
+        assert con.execute("SELECT count(*) FROM forecast_runs").fetchone() == (0,)
+    report = jobs.status(settings)
+    assert report["warnings_last_run"] == [{"series": None, "chunk": None, "message": message}]
+    run = TestClient(create_app(settings)).get("/api/v1/status").json()["last_load_run"]
+    assert (run["status"], run["errors"], run["warnings"]) == ("ok", 0, 1)
+    assert run["issues"] == [{"level": "warning", "series": None, "message": message}]
+
+
 def test_backtest_skipped_for_short_history_is_a_run_warning(
     settings: Settings, fake: FakeSmard
 ) -> None:

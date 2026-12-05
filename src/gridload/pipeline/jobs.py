@@ -95,10 +95,10 @@ def load(
     The load run gets its final status and ``finished_at`` once the follow-up steps
     are done, just before the snapshot that contains it is published. A failed
     follow-up step (forecast, backtest) is logged as an error of the run and marks
-    the run partial; a warning of a step (a forecast skipped for missing recent load,
-    a backtest skipped for too short a history) is logged as a warning of the run
-    and leaves its status as it is; a failed checkpoint or publish marks it
-    failed. The heartbeat records a success for ``ok`` and ``partial``, so a
+    the run partial; a warning of a step (a forecast skipped for missing recent load
+    or too short a history, a backtest skipped for too short a history) is logged
+    as a warning of the run and leaves its status as it is; a failed checkpoint
+    or publish marks it failed. The heartbeat records a success for ``ok`` and ``partial``, so a
     withdrawal reported for a series other than the grid load (see
     :mod:`gridload.pipeline.ingest`) does not make the pipeline unhealthy.
     """
@@ -225,8 +225,9 @@ def post_ingest_steps(
     empty backtest does not repeat every hour. Each step is isolated: a failure
     is logged, returned by name and does not stop the snapshot from being
     published. A forecast skipped because no load value of the 24 hours before
-    the cutoff is available, and a backtest skipped because no day could be
-    scored, are returned as warnings for the run log.
+    the cutoff is available or because the training history is too short, and a
+    backtest skipped because no day could be scored, are returned as warnings
+    for the run log.
     """
     current = now or datetime.now(UTC)
     tick = progress or (lambda: None)
@@ -299,8 +300,9 @@ def _forecast_step(con: duckdb.DuckDBPyConnection, current: datetime) -> str | N
         return warning
     run_id = service.issue_forecast(con, day, now=current, degraded=not complete)
     if run_id is None:
-        log.warning("forecast for %s skipped: not enough training history", day)
-        return None
+        warning = f"forecast for {day.isoformat()} skipped: not enough training history"
+        log.warning(warning)
+        return warning
     row = con.execute("SELECT details FROM forecast_runs WHERE run_id = ?", [run_id]).fetchone()
     details = json.loads(row[0]) if row else {}
     checks = details.get("degraded_checks", [])
