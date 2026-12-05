@@ -70,7 +70,7 @@ export interface Peak {
 /** The highest value of the day of one forecast (LightGBM by default); the first one wins on ties. */
 export function forecastPeak(
   points: readonly ForecastPoint[],
-  key: ForecastKey = 'lightgbm',
+  key: ForecastKey | 'actual' = 'lightgbm',
 ): Peak | null {
   let peak: Peak | null = null
   for (const point of points) {
@@ -80,6 +80,24 @@ export function forecastPeak(
     }
   }
   return peak
+}
+
+/** The peak value and its hour, "75.9 GW at 11:00"; a repeated hour is named with its offset. */
+function peakFigure(points: readonly ForecastPoint[], peak: Peak): string {
+  const at = hourLabels(points.map((p) => p.ts))[points.findIndex((p) => p.ts === peak.ts)] ?? ''
+  return `${formatGW(peak.value)} at ${at}`
+}
+
+/**
+ * The highest actual load of the day and its hour, or null unless every hour has an actual:
+ * the maximum of a day still running, or of one with an unpublished hour, is no peak.
+ */
+export function actualPeakFigure(points: readonly ForecastPoint[]): string | null {
+  if (points.length === 0 || points.some((p) => p.actual === null)) {
+    return null
+  }
+  const peak = forecastPeak(points, 'actual')
+  return peak === null ? null : peakFigure(points, peak)
 }
 
 export interface HeadlineParts {
@@ -103,11 +121,9 @@ export function headlineParts(
   if (peak === null) {
     return { lead: `No model forecast for ${day}`, figure: null }
   }
-  // A repeated hour (02:00 on the autumn clock-change day) is named with its offset.
-  const at = hourLabels(points.map((p) => p.ts))[points.findIndex((p) => p.ts === peak.ts)] ?? ''
   const lead =
     served === 'baseline_week' ? `Baseline peak for ${day}:` : `Forecast peak for ${day}:`
-  return { lead, figure: `${formatGW(peak.value)} at ${at}` }
+  return { lead, figure: peakFigure(points, peak) }
 }
 
 export function headline(

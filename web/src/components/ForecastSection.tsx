@@ -8,8 +8,8 @@ import { FORECAST_SERIES, LINE_STYLES, forecastOption, peakArrival } from '../ch
 import type { ChartLayout } from '../charts/options'
 import type { Palette } from '../charts/palette'
 import { NOT_AVAILABLE, formatGW, formatPercent } from '../lib/format'
-import { MODELS, dayErrors, hasActuals, headlineParts } from '../lib/metrics'
-import { daysPhrase, missingForecastDays, neighbours } from '../lib/days'
+import { MODELS, actualPeakFigure, dayErrors, hasActuals, headlineParts } from '../lib/metrics'
+import { dayEndedAt, daysPhrase, missingForecastDays, neighbours } from '../lib/days'
 import {
   COMPLETE_INPUTS,
   hasInputGaps,
@@ -59,10 +59,30 @@ function FigureText({ figure }: { figure: string }) {
   )
 }
 
-function Headline({ forecast }: { forecast: ForecastDay }) {
+/**
+ * The actual peak under the forecast peak, on a day that has ended. Whether the line is there
+ * depends only on the day and the status time, which the loading hero knows too, so it holds
+ * the place and nothing moves when the forecast arrives (see HeroSkeleton).
+ */
+function ActualPeak({ points }: { points: readonly ForecastPoint[] }) {
+  const figure = actualPeakFigure(points)
+  return (
+    <p className="headline-actual">
+      {figure === null ? (
+        'Actual peak not known yet'
+      ) : (
+        <>
+          Actual peak <span className="ha-num">{figure}</span>
+        </>
+      )}
+    </p>
+  )
+}
+
+function Headline({ forecast, ended }: { forecast: ForecastDay; ended: boolean }) {
   const served = servedForecast(forecast.runs.lightgbm)
   const { lead, figure } = headlineParts(forecast.delivery_day, forecast.points, served)
-  return (
+  const headline = (
     <p className="headline">
       {figure === null ? (
         lead
@@ -77,6 +97,15 @@ function Headline({ forecast }: { forecast: ForecastDay }) {
         </>
       )}
     </p>
+  )
+  if (!ended) {
+    return headline
+  }
+  return (
+    <div className="hero-peak">
+      {headline}
+      <ActualPeak points={forecast.points} />
+    </div>
   )
 }
 
@@ -339,8 +368,8 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
       return (
         <p>
           LightGBM is shown: every input it reads was present, but fewer than 90&nbsp;% of the load
-          values of the 168 hours before the cutoff were. {COMPLETE_INPUTS} They may understate
-          the error of this forecast. Compare it with the baseline and the SMARD forecast.
+          values of the 168 hours before the cutoff were. {COMPLETE_INPUTS} They may understate the
+          error of this forecast. Compare it with the baseline and the SMARD forecast.
         </p>
       )
     }
@@ -357,8 +386,8 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
     }
     return (
       <p>
-        LightGBM is shown. {COMPLETE_INPUTS} They do not describe this forecast. Compare it with
-        the baseline and the SMARD forecast.
+        LightGBM is shown. {COMPLETE_INPUTS} They do not describe this forecast. Compare it with the
+        baseline and the SMARD forecast.
       </p>
     )
   }
@@ -475,12 +504,15 @@ export function ForecastSection({ newest, now }: { newest: string | null; now: s
   }
 
   const loaded = forecast.data !== undefined && !forecast.isError
+  // The day the forecast will be for: the requested one, or the newest before the list is in.
+  const pendingDay = requested ?? newest
+  const pendingEnded = pendingDay !== null && dayEndedAt(pendingDay, now)
   let hero
   if (loaded) {
     const gaps = hasInputGaps(forecast.data.runs.lightgbm)
     hero = (
       <div className="forecast-hero">
-        <Headline forecast={forecast.data} />
+        <Headline forecast={forecast.data} ended={dayEndedAt(forecast.data.delivery_day, now)} />
         {backtest.data ? (
           <KeyFigures backtest={backtest.data} inputGaps={gaps} />
         ) : backtest.isPending ? (
@@ -490,9 +522,9 @@ export function ForecastSection({ newest, now }: { newest: string | null; now: s
     )
   } else if (hostsNotice || failed) {
     // Until Retry brings the forecast, the slot keeps the height it had while loading.
-    hero = <HeldHero>{hostsNotice ? <SharedNotice /> : null}</HeldHero>
+    hero = <HeldHero actual={pendingEnded}>{hostsNotice ? <SharedNotice /> : null}</HeldHero>
   } else if (forecast.isPending) {
-    hero = <HeroSkeleton />
+    hero = <HeroSkeleton actual={pendingEnded} />
   } else {
     hero = null
   }

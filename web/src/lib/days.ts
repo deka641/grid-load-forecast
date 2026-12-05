@@ -44,6 +44,15 @@ export function dueDayAt(instant: string, from: string): string | null {
 }
 
 /**
+ * Whether the Berlin day `day` has ended at `instant`, so that its actual load can be complete.
+ * False if the instant cannot be read.
+ */
+export function dayEndedAt(day: string, instant: string): boolean {
+  const epoch = Date.parse(instant)
+  return !Number.isNaN(epoch) && day < berlinParts(new Date(epoch)).day
+}
+
+/**
  * From this Berlin time on, the forecast for the next day is expected to be served. The
  * pipeline computes it in the first hourly run after 12:00 that finds the load up to 10:00,
  * and from 20:00 (DEGRADED_AFTER) without that load, so the run at 20:05 issues it at the

@@ -497,3 +497,57 @@ describe('Stale forecast note', () => {
     expect(screen.queryByText(STALE)).toBeNull()
   })
 })
+
+describe('Actual peak', () => {
+  it('stands under the forecast peak on a day that has ended with every actual', async () => {
+    const day = fx.forecast('2026-11-19')
+    day.points[11] = { ...day.points[11], actual: 75_900 } as ForecastDay['points'][number]
+    serve(day, ['2026-11-19'])
+    const { container } = renderApp()
+    expect(await screen.findByText(/^Forecast peak for Thursday 19 November/)).toBeInTheDocument()
+    expect(container.querySelector('.headline-actual')).toHaveTextContent(
+      'Actual peak 75.9 GW at 11:00',
+    )
+  })
+
+  it('holds its line without a value while an hour of the ended day has no actual', async () => {
+    const day = fx.forecast('2026-11-19')
+    day.points[23] = { ...day.points[23], actual: null } as ForecastDay['points'][number]
+    serve(day, ['2026-11-19'])
+    const { container } = renderApp()
+    await screen.findByText(/^Forecast peak for/)
+    expect(container.querySelector('.headline-actual')).toHaveTextContent(
+      'Actual peak not known yet',
+    )
+  })
+
+  it('has no line on a day that has not ended', async () => {
+    serve(fx.forecast('2026-11-20'), ['2026-11-20'])
+    const { container } = renderApp()
+    await screen.findByText(/^Forecast peak for/)
+    expect(container.querySelector('.headline-actual')).toBeNull()
+  })
+
+  it('is held by the loading hero when the newest day has ended', async () => {
+    const status = fx.status({
+      last_forecast: {
+        model: 'lightgbm',
+        delivery_day: '2026-11-19',
+        issued_at: '2026-11-18T12:05:00+01:00',
+      },
+    })
+    mockFetch({
+      '/api/v1/status': () => ({ body: status }),
+      '/api/v1/series': () => ({ body: fx.catalog() }),
+      '/api/v1/forecasts/days': () => ({ body: { days: ['2026-11-19'], limit: 400 } }),
+      '/api/v1/forecasts': () => new Promise(() => undefined),
+      '/api/v1/backtest/metrics': () => ({ body: fx.backtest() }),
+      '/api/v1/actuals': (url) => ({
+        body: fx.actuals((url.searchParams.get('series') ?? '').split(',')),
+      }),
+    })
+    const { container } = renderApp()
+    await screen.findByText('Loading forecast')
+    expect(container.querySelector('.skeleton-hero .headline-actual')).not.toBeNull()
+  })
+})

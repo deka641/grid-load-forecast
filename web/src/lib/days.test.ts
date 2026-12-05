@@ -1,6 +1,7 @@
 import {
   coversFullDays,
   dataAgeSeconds,
+  dayEndedAt,
   daysPhrase,
   dueDayAt,
   missingForecastDays,
@@ -44,6 +45,15 @@ describe('days', () => {
     expect(dueDayAt('2026-12-05T19:59:00Z', '21:00')).toBe('2026-12-05')
     expect(dueDayAt('2026-12-05T20:00:00Z', '21:00')).toBe('2026-12-06')
     expect(dueDayAt('not a time', '21:00')).toBeNull()
+  })
+
+  it('tells whether a Berlin day has ended at an instant', () => {
+    expect(dayEndedAt('2026-12-04', '2026-12-05T00:00:00+01:00')).toBe(true)
+    expect(dayEndedAt('2026-12-05', '2026-12-05T23:59:00+01:00')).toBe(false)
+    expect(dayEndedAt('2026-12-06', '2026-12-05T12:00:00+01:00')).toBe(false)
+    // 23:30 UTC on 4 Dec is already 5 Dec in Berlin.
+    expect(dayEndedAt('2026-12-04', '2026-12-04T23:30:00Z')).toBe(true)
+    expect(dayEndedAt('2026-12-04', 'not a time')).toBe(false)
   })
 
   it('reads the due day in local time on both clock-change days', () => {
