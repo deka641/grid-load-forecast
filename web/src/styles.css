@@ -547,23 +547,25 @@ main {
   pointer-events: none;
 }
 
-/* Behind the right half of the hero, a faint day of load over a dotted base line: the curve
-   of the page mark, drawn large in the model colour. */
+/* Between the peak figure and the key figure panel, a faint day of load over a dotted base
+   line: the curve of the page mark, drawn large in the model colour. It ends where the panel
+   begins, so the opaque panel does not cover it. */
 .section-title.eyebrow:has(+ .forecast-hero:not(.skeleton-hero))::before {
   content: '';
   position: absolute;
   z-index: -1;
   top: 4px;
-  right: 0;
-  width: min(620px, 55%);
+  right: calc(min(448px, 40%) + 24px);
+  width: min(520px, 45%);
   height: 150px;
   background: color-mix(in srgb, var(--color-model) 10%, transparent);
   mask: url('/load-curve.svg') center / 100% 100% no-repeat;
   pointer-events: none;
 }
 
-/* On phones the hero stacks, and the curve would run through the figure. */
-@media (max-width: 640px) {
+/* On phones the hero stacks, and the curve would run through the figure; up to wide screens
+   the gap between the figure and the panel is too narrow for it. */
+@media (max-width: 1180px) {
   .section-title.eyebrow:has(+ .forecast-hero:not(.skeleton-hero))::before {
     display: none;
   }
