@@ -2433,6 +2433,14 @@ tr.narrow-only {
   cursor: pointer;
 }
 
+/* In a line of text the button keeps its full touch target, which reaches over the lines
+   around it, but adds no height to its line: on a phone the note on a failed list of days
+   wraps, and the Retry on its second line would make the row of the day controls taller than
+   the control it replaces, which moves the chart frame. */
+.inline-note .link-button {
+  margin-block: calc((1lh - var(--control)) / 2);
+}
+
 /* On phones the toggle keeps a full touch target, which reaches up over the last line above
    the frame; its label sits on that line, which ends short of it. The room is kept while the
    chart code loads too, so the lines do not wrap differently once the toggle appears. */
