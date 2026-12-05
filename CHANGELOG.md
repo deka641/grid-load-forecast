@@ -9,6 +9,7 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 ### Changed
 
 - The dashboard listens on `127.0.0.1:8530` instead of 8460, `make prod-check` uses port 8531 instead of 8461, and the browser tests port 8532 instead of 8471, so the stack no longer collides with other local services on the 846x ports. A `compose.override.yaml` copied from an earlier example still sets 8460: change its port to 8530 or copy the example again.
+- The pipeline healthcheck also fails when the newest forecast does not cover the day due, the rule of the dashboard note on a missing forecast: the current Berlin day, and from 21:00 Berlin time the next day. Before, a forecast step that failed or was skipped every day left the container healthy indefinitely, because such runs are `ok` or `partial`. The heartbeat file records the delivery day of the newest LightGBM run (`newest_forecast_day`). Without a recorded forecast (a new volume, or a heartbeat of an earlier version) the condition holds before 21:00. An unhealthy pipeline restarts nothing; see [Operate the pipeline](docs/how-to/operate.md).
 
 ## [0.1.5] - 2026-12-05
 

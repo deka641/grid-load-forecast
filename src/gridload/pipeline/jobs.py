@@ -5,7 +5,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from datetime import time as clock_time
 from pathlib import Path
 from typing import Any
@@ -18,6 +18,7 @@ from gridload.config import Settings
 from gridload.forecast import calendar as fcal
 from gridload.forecast import service
 from gridload.forecast.backtest import MAX_BACKTEST_DAYS, MIN_BACKTEST_DAYS
+from gridload.forecast.model import MODEL_NAME
 from gridload.pipeline import heartbeat, snapshot
 from gridload.pipeline.db import connect
 from gridload.pipeline.ingest import Ingestor, RunResult
@@ -54,6 +55,7 @@ class _Beat:
         previous = heartbeat.read(self._path)
         self.last_success = previous.last_success if previous else None
         self.newest_load = previous.newest_load if previous else None
+        self.newest_forecast_day = previous.newest_forecast_day if previous else None
 
     def __call__(self, _series: str = "", _chunk: int = 0) -> None:
         now = time.monotonic()
@@ -62,19 +64,36 @@ class _Beat:
             heartbeat.write(
                 self._path,
                 heartbeat.Heartbeat(
-                    "running", heartbeat.now_iso(), self.last_success, None, self.newest_load
+                    "running",
+                    heartbeat.now_iso(),
+                    self.last_success,
+                    None,
+                    self.newest_load,
+                    self.newest_forecast_day,
                 ),
             )
 
-    def finish(self, status: str, newest_load: datetime | None = None) -> None:
+    def finish(
+        self,
+        status: str,
+        newest_load: datetime | None = None,
+        newest_forecast_day: date | None = None,
+    ) -> None:
         if status in {"ok", "partial"}:
             self.last_success = heartbeat.now_iso()
         if newest_load is not None:
             self.newest_load = newest_load.astimezone(UTC).isoformat()
+        if newest_forecast_day is not None:
+            self.newest_forecast_day = newest_forecast_day.isoformat()
         heartbeat.write(
             self._path,
             heartbeat.Heartbeat(
-                "idle", heartbeat.now_iso(), self.last_success, status, self.newest_load
+                "idle",
+                heartbeat.now_iso(),
+                self.last_success,
+                status,
+                self.newest_load,
+                self.newest_forecast_day,
             ),
         )
 
@@ -100,7 +119,9 @@ def load(
     as a warning of the run and leaves its status as it is; a failed checkpoint
     or publish marks it failed. The heartbeat records a success for ``ok`` and ``partial``, so a
     withdrawal reported for a series other than the grid load (see
-    :mod:`gridload.pipeline.ingest`) does not make the pipeline unhealthy.
+    :mod:`gridload.pipeline.ingest`) does not make the pipeline unhealthy. Once the
+    snapshot is published, the heartbeat also records the delivery day of the newest
+    forecast, which the healthcheck compares with the day due.
     """
     series = select(keys, include_prices=settings.include_prices)
     excluded = [] if settings.include_prices else price_keys()
@@ -109,6 +130,7 @@ def load(
     client = client_factory(settings)
     status = "failed"
     newest: datetime | None = None
+    forecast_day: date | None = None
     try:
         with connect(settings.warehouse_path) as con:
             ingestor = Ingestor(con, client, progress=beat, accept_withdrawals=accept_withdrawals)
@@ -130,15 +152,23 @@ def load(
                     "SELECT max(ts_utc) FROM observations WHERE series_key = 'load'"
                 ).fetchone()
                 newest = row[0] if row else None
+                # The newest forecast day as /status reports it (last_forecast): a day
+                # served by the baseline has a LightGBM run too.
+                row = con.execute(
+                    "SELECT max(delivery_day) FROM forecast_runs WHERE model = ?",
+                    [MODEL_NAME],
+                ).fetchone()
                 con.execute("CHECKPOINT")
                 snapshot.publish(con, settings.serving_path, exclude_series=excluded)
+                # Only once published: the heartbeat then matches what the dashboard serves.
+                forecast_day = row[0] if row else None
             except Exception:
                 ingestor.finish(result.run_id, "failed")
                 raise
         status = result.status
     finally:
         client.close()
-        beat.finish(status, newest)
+        beat.finish(status, newest, forecast_day)
     return result
 
 
