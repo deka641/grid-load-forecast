@@ -27,14 +27,14 @@ Tests never reach the network: a guard fails any test that tries. gitleaks runs 
 
 New package versions are only resolved once they are at least seven days old (`exclude-newer` in `pyproject.toml`, `min-release-age` in `web/.npmrc`), and npm does not run install scripts of dependencies. Dependabot proposes updates weekly with the same seven-day cooldown. Every new dependency needs a reason: purpose, maintenance and licence.
 
-The Python image pins its base images by digest, which Dependabot updates, and the Debian packages it installs (`libgomp1`, `curl`, `ca-certificates`, `zlib1g`, `libzstd1`) by exact version in `docker/python.Dockerfile`, which nobody updates for you. The Debian mirror keeps only the current version of a package: a security update replaces the old version in `trixie-security`, and a point release replaces it in `trixie`. From then on `apt-get install` cannot find the pinned version and the image build fails with `Version '...' for '...' was not found`. If a new base image already ships a newer version than a pin, the build fails with a downgrade error instead. That is intended: a package changes only through a visible commit, never silently between two builds. To update the pins, query the candidate versions in the base image the Dockerfile pins:
+The Python image pins its base images by digest, which Dependabot updates, and the Debian packages it installs (`libgomp1`, `curl`, `ca-certificates`, and the security fixes `libzstd1`, `libssl3t64`, `openssl`, `openssl-provider-legacy`) by exact version in `docker/python.Dockerfile`, which nobody updates for you. The web image pins its Alpine security fixes for OpenSSL and BusyBox the same way in `docker/web.Dockerfile`, and the same update steps apply there with `apk`. The Debian mirror keeps only the current version of a package: a security update replaces the old version in `trixie-security`, and a point release replaces it in `trixie`. From then on `apt-get install` cannot find the pinned version and the image build fails with `Version '...' for '...' was not found`. If a new base image already ships a newer version than a pin, the build fails with a downgrade error instead. That is intended: a package changes only through a visible commit, never silently between two builds. To update the pins, query the candidate versions in the base image the Dockerfile pins:
 
 ```bash
 docker run --rm python:3.15-slim-trixie@sha256:<digest from the Dockerfile> \
-    sh -c 'apt-get update -qq && apt-cache policy libgomp1 curl ca-certificates zlib1g libzstd1'
+    sh -c 'apt-get update -qq && apt-cache policy libgomp1 curl ca-certificates libzstd1 libssl3t64 openssl openssl-provider-legacy'
 ```
 
-Take each `Candidate` and put it into the Dockerfile. Once the base image itself contains the pinned `zlib1g` or `libzstd1` version, remove that package from the separate `--only-upgrade` step. Do the same whenever Dependabot moves the base image digest, then build the image and run `make prod-check`.
+Take each `Candidate` and put it into the Dockerfile. Once the base image itself contains the pinned version of a package in the separate `--only-upgrade` step, remove that package from that step. Do the same whenever Dependabot moves the base image digest, then build the image and run `make prod-check`.
 
 ## Work with real data locally
 
