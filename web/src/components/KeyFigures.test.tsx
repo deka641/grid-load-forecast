@@ -130,3 +130,85 @@ describe('Backtest MAPE beside a forecast with missing inputs', () => {
     },
   )
 })
+
+describe('Key figures for the day type of the shown day', () => {
+  /** The unit fixture with figures for every day type and all three forecasts. */
+  function byDayType() {
+    const backtest = fx.backtest()
+    const scopes = (level: number) => ({
+      overall: [{ scope_value: 'all', mae: 1, mape: level, n: 100 }],
+      day_type: [
+        { scope_value: 'workday', mae: 1, mape: level - 0.3, n: 60 },
+        { scope_value: 'saturday', mae: 1, mape: level + 0.1, n: 20 },
+        { scope_value: 'sunday_holiday', mae: 1, mape: level + 0.9, n: 20 },
+      ],
+    })
+    backtest.metrics = { lightgbm: scopes(3), baseline_week: scopes(5.3), tso: scopes(3.9) }
+    return backtest
+  }
+
+  function dayOf(date: string, dayType: ForecastDay['day_type']): ForecastDay {
+    return { ...fx.forecast(date, false), day_type: dayType }
+  }
+
+  async function figures() {
+    await waitFor(() => {
+      expect(document.querySelector('.key-figures dd')).toHaveTextContent('%')
+    })
+    const band = document.querySelector('.key-figures')
+    return {
+      label: band?.querySelector('.key-figures-label')?.textContent,
+      values: [...(band?.querySelectorAll('dd') ?? [])].map((dd) => dd.textContent),
+    }
+  }
+
+  it.each([
+    ['a workday', '2026-11-20', 'workday', 'workdays', ['2.7 %', '5.0 %', '3.6 %']],
+    ['a Saturday', '2026-11-21', 'saturday', 'Saturdays', ['3.1 %', '5.4 %', '4.0 %']],
+    [
+      'a Sunday',
+      '2026-11-22',
+      'sunday_holiday',
+      'Sundays and holidays',
+      ['3.9 %', '6.2 %', '4.8 %'],
+    ],
+    [
+      'a holiday on a weekday',
+      '2026-12-25',
+      'sunday_holiday',
+      'Sundays and holidays',
+      ['3.9 %', '6.2 %', '4.8 %'],
+    ],
+  ] as const)('shows the figures of %s', async (_, date, dayType, label, values) => {
+    serve(() => ({ body: byDayType() }), dayOf(date, dayType))
+    renderApp()
+    expect(await figures()).toEqual({
+      label: `Backtest MAPE, ${label}`,
+      values: values.map((v) => v.replace(' ', '\u00a0')),
+    })
+  })
+
+  it('shows all days when the API names no day type', async () => {
+    serve(() => ({ body: byDayType() }), dayOf('2026-11-22', null))
+    renderApp()
+    expect(await figures()).toEqual({
+      label: 'Backtest MAPE, all days',
+      values: ['3.0\u00a0%', '5.3\u00a0%', '3.9\u00a0%'],
+    })
+  })
+
+  it('shows all days for every forecast when the backtest lacks the day type for one', async () => {
+    // An older backtest without the scope, or one forecast without figures for the day type.
+    const backtest = byDayType()
+    const tso = backtest.metrics.tso
+    if (tso) {
+      tso.day_type = (tso.day_type ?? []).filter((m) => m.scope_value !== 'sunday_holiday')
+    }
+    serve(() => ({ body: backtest }), dayOf('2026-11-22', 'sunday_holiday'))
+    renderApp()
+    expect(await figures()).toEqual({
+      label: 'Backtest MAPE, all days',
+      values: ['3.0\u00a0%', '5.3\u00a0%', '3.9\u00a0%'],
+    })
+  })
+})

@@ -6,6 +6,7 @@ import {
 } from '../test/fixtures'
 import { formatGW, formatPercent, formatPrice, toGW } from './format'
 import {
+  actualPeakFigure,
   backtestDays,
   dayErrors,
   errorDistribution,
@@ -113,6 +114,34 @@ describe('headline', () => {
     expect(headline('2026-11-20', points, 'baseline_week')).toBe(
       'Baseline peak for Friday 20 November: 66.0 GW at 18:00',
     )
+  })
+})
+
+describe('actual peak', () => {
+  it('names the highest actual load with its local hour on a complete day', () => {
+    const points = forecast('2026-11-19').points.map((p, i) => ({
+      ...p,
+      actual: i === 11 ? 75_900 : 60_000,
+    }))
+    expect(actualPeakFigure(points)).toBe('75.9 GW at 11:00')
+  })
+
+  it('names the repeated 02:00 with its offset', () => {
+    const points = forecast('2026-10-25').points.map((p, i) => ({
+      ...p,
+      actual: i === 3 ? 70_000 : 40_000,
+    }))
+    expect(actualPeakFigure(points)).toBe('70.0 GW at 02:00 (UTC+1)')
+  })
+
+  it('has no peak while an hour of the day has no actual', () => {
+    const points = forecast('2026-11-19').points.map((p, i) => ({
+      ...p,
+      actual: i === 23 ? null : p.actual,
+    }))
+    expect(actualPeakFigure(points)).toBeNull()
+    expect(actualPeakFigure(forecast('2026-11-21', false).points)).toBeNull()
+    expect(actualPeakFigure([])).toBeNull()
   })
 })
 

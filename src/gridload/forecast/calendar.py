@@ -6,6 +6,7 @@ All forecasting logic works on local delivery days in Europe/Berlin, which have
 
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
+from typing import Literal
 
 import holidays
 
@@ -74,7 +75,10 @@ def is_bridge_day(day: date) -> bool:
     )
 
 
-def day_type(day: date) -> str:
+DayType = Literal["workday", "saturday", "sunday_holiday"]
+
+
+def day_type(day: date) -> DayType:
     if day.weekday() == 6 or is_holiday(day):
         return "sunday_holiday"
     if day.weekday() == 5:

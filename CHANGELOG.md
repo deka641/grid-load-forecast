@@ -8,10 +8,16 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 ### Added
 
+- `GET /api/v1/forecasts` carries `day_type`: the day type of the delivery day in the calendar of the model and the backtest (`workday`, `saturday`, or `sunday_holiday` for Sundays and nationwide public holidays), the values of the backtest scope `day_type`. It is nullable; a client should read `null` or a missing field as unknown.
+- On a day that has ended, the dashboard shows the actual peak and its hour under the forecast peak, or says that it is not known yet while an hour has no actual load. The loading page holds the line, so nothing moves when the forecast arrives.
+- The note on a missing forecast says when the next forecast is expected if the pipeline runs: between 12:00 and 21:00 today before noon, by 21:00 today in the afternoon, and between 12:00 and 21:00 tomorrow from 21:00 on.
 - `make backup` copies the data volume of the live stack into `data/backups/<UTC timestamp>/`. It stops the pipeline service for the copy and starts it again afterwards, also when the copy fails, and refuses while a run is in progress. The operations guide describes how to restore a backup.
 
 ### Changed
 
+- The key figures beside the forecast peak show the backtest MAPE for the day type of the shown day (workdays, Saturdays, or Sundays and holidays) and name it in their label, instead of the figures of all days. They fall back to all days when the API names no day type or the backtest has no figure for it.
+- Below 1181 px the key figure panel no longer keeps an empty band for the note on days with input gaps; the degraded notice, also on days the baseline serves, now says that the backtest figures assume complete inputs.
+- Up to 640 px the note on days without a forecast stands after the chart frame instead of under the day selector, so it no longer pushes the loading chart frame down when the list of days arrives before the forecast.
 - `make prod-check` takes the serving snapshot from the running API container of the live stack when `GRIDLOAD_DATA_DIR` is not set, so the browser checks run on current data. Without a live stack it uses `data/serving.duckdb` and fails if that file is older than 7 days.
 - The dashboard listens on `127.0.0.1:8530` instead of 8460, `make prod-check` uses port 8531 instead of 8461, and the browser tests port 8532 instead of 8471, so the stack no longer collides with other local services on those ports. A `compose.override.yaml` copied from an earlier example still sets 8460: change its port to 8530 or copy the example again.
 - The image scan in `make prod-check` no longer mounts the Docker socket into Trivy: it scans each image as a `docker save` tar in a container without network, read-only and without capabilities. HIGH findings with a fixed version now fail the check like CRITICAL ones, unless `.trivyignore` accepts them with a reason and a review date; it accepts the two Caddy findings CVE-2026-78661 and CVE-2026-116587. Findings without a fix are counted, not listed. Trivy moves from 0.68.1 to 0.76.2.

@@ -824,6 +824,26 @@ main {
   color: var(--color-muted);
 }
 
+/* On a day that has ended, the actual peak under the forecast peak: one quiet line, held by
+   the loading hero as well (see HeroSkeleton). */
+.headline-actual {
+  margin-top: 8px;
+  font-size: var(--text-lg);
+  line-height: 1.3;
+  color: var(--color-muted);
+}
+
+.headline-actual .ha-num {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.skeleton-actual {
+  width: 12em;
+  max-width: 100%;
+  height: 1.3em;
+}
+
 /* The key figures as a small raised panel beside the peak. */
 .key-figures {
   padding: 14px 18px;
@@ -933,45 +953,29 @@ main {
   --kf-color: var(--color-tso);
 }
 
-/* As wide as the values above it: the note wraps instead of widening the panel. On days
-   without gaps an invisible copy keeps its place (see KeyFigures.tsx). */
-.key-figures-caveat,
-.key-figures-caveat-space {
-  width: 0;
-  min-width: 100%;
-  margin-top: 10px;
+/* The note on a day with input gaps exists only from 1181px up, where it hangs below the
+   panel, aligned with the values, in the free space right of the controls and the stale note,
+   so the hero has one height on every day. Below that the degraded notice says the same, and
+   the note is neither drawn nor given space (see KeyFigures.tsx). */
+.key-figures-caveat {
+  display: none;
   font-size: 13px;
   color: var(--color-warn);
 }
 
-.key-figures-caveat-space {
-  visibility: hidden;
-}
-
-.key-figures-caveat-space::before {
-  content: attr(data-text);
-}
-
-/* From 1181px up the note hangs below the panel, aligned with the values, in the free space
-   right of the controls and the stale note, so the hero has one height on every day. */
 @media (min-width: 1181px) {
   .key-figures {
     position: relative;
   }
 
   .key-figures-caveat {
+    display: block;
     position: absolute;
     top: calc(100% + 9px);
     right: 0;
     left: 0;
-    width: auto;
-    min-width: 0;
     margin: 0;
     padding-inline: 18px;
-  }
-
-  .key-figures-caveat-space {
-    display: none;
   }
 }
 
@@ -1023,6 +1027,11 @@ main {
   .forecast-controls > .inline-note {
     max-width: calc(100% - min(448px, 40%) - 24px - 344px - 24px);
   }
+}
+
+/* On phones the note on skipped days stands after the chart frame (see ForecastSection). */
+.skipped-days-end {
+  margin-top: 12px;
 }
 
 /* Legend and clock-change note sit together directly above the chart frame. */
@@ -2077,6 +2086,10 @@ tr.narrow-only {
 
   .headline-lead {
     font-size: var(--text-lg);
+  }
+
+  .headline-actual {
+    font-size: var(--text-md);
   }
 
   .forecast-hero {

@@ -321,8 +321,12 @@ for (const served of ['lightgbm', 'baseline_week'] as const) {
       const start = (await shifts(page)).length
       data.release()
       await loaded(page, 'fresh')
-      await expect(page.locator('.key-figures-caveat')).toBeVisible()
-      await expect(page.locator('.forecast-body .notice-warn')).toBeVisible()
+      // From 1181 px up the note hangs below the panel; below that only the notice says it.
+      const caveat = page.locator('.key-figures-caveat')
+      await (width > 1180 ? expect(caveat).toBeVisible() : expect(caveat).toBeHidden())
+      await expect(page.locator('.forecast-body .notice-warn')).toContainText(
+        'The backtest figures assume complete inputs.',
+      )
       await settle(page)
       const { total, recorded } = await totalShift(page, start)
       expect(total, JSON.stringify(recorded)).toBeLessThan(GAP_LIMIT)
@@ -413,6 +417,57 @@ for (const width of [1181, 1300, 1440]) {
     }
     const { total, recorded } = await totalShift(page, start)
     expect(total, JSON.stringify(recorded)).toBeLessThan(GAP_LIMIT)
+    await context.close()
+  })
+}
+
+for (const width of [390]) {
+  test(`keeps the chart frame in place when the day list with a gap arrives before the forecast at ${String(width)} px`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+      deviceScaleFactor: 2,
+      timezoneId: 'Europe/Berlin',
+    })
+    const page = await context.newPage()
+    const status = hold()
+    const list = hold()
+    const forecast = hold()
+    await recordShifts(page)
+    // No forecast for the day before the newest, so the day list brings the skipped-days note.
+    const gap = fixtures.addDays(fixtures.LATEST_DAY, -1)
+    await mockFixtureApi(page, {
+      statusHold: status.promise,
+      days: fixtures.forecastDays().filter((day) => day !== gap),
+    })
+    await page.route('**/api/v1/forecasts/days**', async (route) => {
+      await list.promise
+      await route.fallback()
+    })
+    await page.route('**/api/v1/forecasts?**', async (route) => {
+      await forecast.promise
+      await route.fallback()
+    })
+    await page.goto(`http://127.0.0.1:${String(PORT)}/`)
+    await expect(page.getByText('Loading status')).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await settle(page)
+    const start = (await shifts(page)).length
+    status.release()
+    await expect(page.getByText('Loading forecast')).toBeVisible()
+    await settle(page)
+    // The day list arrives while the chart frame waits for the forecast: the race of the live
+    // page, where the list answers first.
+    list.release()
+    await expect(page.locator('.day-selector')).toBeVisible()
+    await settle(page)
+    forecast.release()
+    await loaded(page, 'fresh')
+    await expect(page.locator('#skipped-days-note')).toBeVisible()
+    await settle(page)
+    const { total, recorded } = await totalShift(page, start)
+    expect(total, JSON.stringify(recorded)).toBeLessThan(LIMIT)
     await context.close()
   })
 }

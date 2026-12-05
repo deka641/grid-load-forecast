@@ -189,6 +189,23 @@
       },
       "ForecastDay": {
         "properties": {
+          "day_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "workday",
+                  "saturday",
+                  "sunday_holiday"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Day type of the delivery day in the calendar of the model and the backtest: workday, saturday, or sunday_holiday for Sundays and nationwide public holidays (holidays of single states are workdays). The backtest metrics of scope day_type use the same values. Always set by this version; a client should read null or a missing field (API 0.1.5 and earlier) as unknown",
+            "title": "Day Type"
+          },
           "delivery_day": {
             "description": "Local delivery day (Europe/Berlin)",
             "format": "date",
@@ -219,6 +236,7 @@
         },
         "required": [
           "delivery_day",
+          "day_type",
           "unit",
           "runs",
           "points"

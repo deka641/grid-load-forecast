@@ -15,18 +15,31 @@ function Block({ kind }: { kind: string }) {
 /**
  * The place of the forecast headline and its key figures while the forecast loads, in the
  * slot and with the classes of the real ones, so nothing below moves when they arrive.
+ * `actual`: the day has ended, so the line with its actual peak is held as well.
  */
-export function HeroSkeleton() {
+export function HeroSkeleton({ actual = false }: { actual?: boolean }) {
+  const headline = (
+    <p className="headline">
+      <span className="headline-lead">
+        <Block kind="lead" />
+      </span>
+      <span className="headline-figure">
+        <Block kind="figure" />
+      </span>
+    </p>
+  )
   return (
     <div className="forecast-hero skeleton-hero" aria-hidden="true">
-      <p className="headline">
-        <span className="headline-lead">
-          <Block kind="lead" />
-        </span>
-        <span className="headline-figure">
-          <Block kind="figure" />
-        </span>
-      </p>
+      {actual ? (
+        <div className="hero-peak">
+          {headline}
+          <p className="headline-actual">
+            <Block kind="actual" />
+          </p>
+        </div>
+      ) : (
+        headline
+      )}
       <KeyFigures backtest={null} />
     </div>
   )
@@ -37,10 +50,10 @@ export function HeroSkeleton() {
  * its height, so the controls and the chart frame below stay where they were while loading,
  * and the shared notice, if any, takes the place of the headline.
  */
-export function HeldHero({ children }: { children?: ReactNode }) {
+export function HeldHero({ children, actual = false }: { children?: ReactNode; actual?: boolean }) {
   return (
     <div className="held-hero">
-      <HeroSkeleton />
+      <HeroSkeleton actual={actual} />
       {children}
     </div>
   )

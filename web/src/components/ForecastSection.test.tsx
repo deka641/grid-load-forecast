@@ -172,10 +172,44 @@ describe('Degraded forecast notice', () => {
     renderApp()
     const notice = (await screen.findByText(NOTICE)).closest('.notice')
     expect(notice).toHaveTextContent('LightGBM is shown')
-    expect(notice).toHaveTextContent('assumes every hour up to the cutoff was published on time')
+    expect(notice).toHaveTextContent('Compare it with the baseline and the SMARD forecast.')
     expect(notice).toHaveTextContent('2.7 % to 3.7 %, against 2.6 % with complete inputs')
     expect(screen.getByText(/^Forecast peak for/)).toBeInTheDocument()
   })
+
+  // Below 1181 px the key figure panel has no note of its own, so every variant says it.
+  it.each([
+    ['the baseline served', ['cutoff_hour_missing', 'lag_2d'], 'baseline_week', true],
+    ['the baseline served without values', ['lag_7d'], 'baseline_week', false],
+    ['LightGBM with a thin week', ['coverage_168h'], 'lightgbm', true],
+    ['LightGBM without the previous day', ['cutoff_hour_missing', 'lag_1d'], 'lightgbm', true],
+    ['LightGBM with an unknown check', ['x_new'], 'lightgbm', true],
+    ['a run stored before served_model', ['lag_7d'], undefined, true],
+  ] as const)(
+    'says that the backtest assumes complete inputs for %s',
+    async (_, checks, served, baseline) => {
+      const day = fx.forecast('2026-11-21', false)
+      for (const point of day.points) {
+        if (served === 'baseline_week') {
+          point.lightgbm = null
+        }
+        if (!baseline) {
+          point.baseline_week = null
+        }
+      }
+      day.runs = {
+        lightgbm: run({
+          degraded: true,
+          degraded_checks: [...checks],
+          ...(served === undefined ? {} : { served_model: served }),
+        }),
+      }
+      serve(day)
+      renderApp()
+      const notice = (await screen.findByText(NOTICE)).closest('.notice')
+      expect(notice).toHaveTextContent('The backtest figures assume complete inputs.')
+    },
+  )
 
   it('quotes no replay when the model had all its inputs', async () => {
     // A gap in the middle of the week fails only coverage_168h; every feature is present.
@@ -371,6 +405,23 @@ describe('Day selector', () => {
     expect(screen.getByLabelText('Delivery day')).toHaveValue('2026-11-24')
   })
 
+  it('puts the note after the chart frame on phones and points the button there', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 640px)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    serve(fx.forecast('2026-11-24', false), ['2026-11-24', '2026-11-22'])
+    const { container } = renderApp()
+    await screen.findByText(/^Forecast peak for/)
+    const note = screen.getByText(/^No forecast was issued/)
+    expect(container.querySelector('.forecast-controls')).not.toContainElement(note)
+    expect(container.querySelector('.forecast-body')?.nextElementSibling).toBe(note)
+    expect(screen.getByRole('button', { name: 'Previous day' })).toHaveAccessibleDescription(
+      'No forecast was issued for Mon\u00a023\u00a0Nov\u00a02026.',
+    )
+  })
+
   it('counts calendar days across a clock change', async () => {
     serve(fx.forecast('2026-10-27', false), ['2026-10-27', '2026-10-24'])
     renderApp()
@@ -405,7 +456,9 @@ describe('Stale forecast note', () => {
     expect(note).not.toBeNull()
     expect(note).toHaveTextContent(
       'No forecast has been issued for the 4 days from Wed 2 Dec 2026 to Sat 5 Dec 2026. ' +
-        'The newest forecast is for Tue 1 Dec 2026.',
+        'The newest forecast is for Tue 1 Dec 2026. ' +
+        'The forecast for Sun 6 Dec 2026 is expected between 12:00 and 21:00 today if the ' +
+        'pipeline runs.',
     )
     expect(note).toHaveClass('notice-warn')
     // It follows the headline and comes before the day selector.
@@ -445,7 +498,24 @@ describe('Stale forecast note', () => {
     await screen.findByText(/^Forecast peak for/)
     expect(screen.getByText(STALE).closest('.notice')).toHaveTextContent(
       'No forecast has been issued for Sat 21 Nov 2026. ' +
-        'The newest forecast is for Fri 20 Nov 2026.',
+        'The newest forecast is for Fri 20 Nov 2026. ' +
+        'The forecast for Sun 22 Nov 2026 is expected between 12:00 and 21:00 tomorrow if the ' +
+        'pipeline runs.',
+    )
+  })
+
+  it('says the forecast for tomorrow is due by 21:00 in the afternoon', async () => {
+    const status = fx.status({
+      generated_at: '2026-12-05T12:00:00+01:00',
+      last_forecast: lastForecast('2026-12-04'),
+    })
+    serve(fx.forecast('2026-12-04', false), ['2026-12-04', '2026-12-03'], status)
+    renderApp()
+    await screen.findByText(/^Forecast peak for/)
+    expect(screen.getByText(STALE).closest('.notice')).toHaveTextContent(
+      'No forecast has been issued for Sat 5 Dec 2026. ' +
+        'The newest forecast is for Fri 4 Dec 2026. ' +
+        'The forecast for Sun 6 Dec 2026 is expected by 21:00 today if the pipeline runs.',
     )
   })
 
@@ -461,5 +531,59 @@ describe('Stale forecast note', () => {
     renderApp()
     await screen.findByText(/^Forecast peak for/)
     expect(screen.queryByText(STALE)).toBeNull()
+  })
+})
+
+describe('Actual peak', () => {
+  it('stands under the forecast peak on a day that has ended with every actual', async () => {
+    const day = fx.forecast('2026-11-19')
+    day.points[11] = { ...day.points[11], actual: 75_900 } as ForecastDay['points'][number]
+    serve(day, ['2026-11-19'])
+    const { container } = renderApp()
+    expect(await screen.findByText(/^Forecast peak for Thursday 19 November/)).toBeInTheDocument()
+    expect(container.querySelector('.headline-actual')).toHaveTextContent(
+      'Actual peak 75.9 GW at 11:00',
+    )
+  })
+
+  it('holds its line without a value while an hour of the ended day has no actual', async () => {
+    const day = fx.forecast('2026-11-19')
+    day.points[23] = { ...day.points[23], actual: null } as ForecastDay['points'][number]
+    serve(day, ['2026-11-19'])
+    const { container } = renderApp()
+    await screen.findByText(/^Forecast peak for/)
+    expect(container.querySelector('.headline-actual')).toHaveTextContent(
+      'Actual peak not known yet',
+    )
+  })
+
+  it('has no line on a day that has not ended', async () => {
+    serve(fx.forecast('2026-11-20'), ['2026-11-20'])
+    const { container } = renderApp()
+    await screen.findByText(/^Forecast peak for/)
+    expect(container.querySelector('.headline-actual')).toBeNull()
+  })
+
+  it('is held by the loading hero when the newest day has ended', async () => {
+    const status = fx.status({
+      last_forecast: {
+        model: 'lightgbm',
+        delivery_day: '2026-11-19',
+        issued_at: '2026-11-18T12:05:00+01:00',
+      },
+    })
+    mockFetch({
+      '/api/v1/status': () => ({ body: status }),
+      '/api/v1/series': () => ({ body: fx.catalog() }),
+      '/api/v1/forecasts/days': () => ({ body: { days: ['2026-11-19'], limit: 400 } }),
+      '/api/v1/forecasts': () => new Promise(() => undefined),
+      '/api/v1/backtest/metrics': () => ({ body: fx.backtest() }),
+      '/api/v1/actuals': (url) => ({
+        body: fx.actuals((url.searchParams.get('series') ?? '').split(',')),
+      }),
+    })
+    const { container } = renderApp()
+    await screen.findByText('Loading forecast')
+    expect(container.querySelector('.skeleton-hero .headline-actual')).not.toBeNull()
   })
 })

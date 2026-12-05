@@ -2,24 +2,24 @@ import type { CSSProperties } from 'react'
 
 import type { BacktestMetrics } from '../api/client'
 import { NOT_AVAILABLE, formatPercent } from '../lib/format'
-import { MODELS, findMetric } from '../lib/metrics'
+import { MODELS, keyFigureScope } from '../lib/metrics'
+import type { DayType } from '../lib/metrics'
 
 /**
- * The overall backtest MAPE of each forecast, from the backtest the page loads anyway, so
- * the peak can be read against how accurate the model has been. No hour count: the SMARD
+ * The backtest MAPE of each forecast for the day type of the shown day (see keyFigureScope),
+ * from the backtest the page loads anyway, so the peak can be read against how accurate the
+ * model has been on such days. The label names the days the values cover. No hour count: the SMARD
  * forecast is scored only on the hours SMARD published, so the values have different bases;
  * the backtest section below names them.
  * Under each value a bar in the colour of its line, as long as the value relative to the
  * largest of the three, so the smallest error stands out at a glance. It repeats the value,
  * so screen readers skip it.
  * `inputGaps`: the forecast shown was issued with missing inputs or served by the baseline.
- * The backtest assumes every input arrived on time, so a note under the values says that they
- * were measured with complete inputs and points to the notice that explains the day.
- * Nothing tells the loading hero whether the day has gaps, so on every other day an invisible
- * copy of the note holds its place where it sits inside the panel (up to 1180 px), and the
- * panel has one height whatever the day. From 1181 px up the note hangs below the panel
- * instead, and the copy is not drawn. The copy takes its text from an attribute, so it is no
- * text of the page.
+ * The backtest assumes every input arrived on time, so from 1181 px up a note below the panel
+ * says that the values were measured with complete inputs and points to the notice that
+ * explains the day. It hangs below the panel and takes no space, so the panel has one height
+ * whatever the day. Below 1181 px it is not drawn: the notice says the same, and nothing
+ * there could hold its place without an empty band on every other day.
  */
 const CAVEAT =
   'The backtest assumes complete inputs; this forecast had missing inputs (see the notice below).'
@@ -27,23 +27,24 @@ const CAVEAT =
 export function KeyFigures({
   backtest,
   inputGaps = false,
+  dayType = null,
 }: {
   backtest: BacktestMetrics | null
   inputGaps?: boolean
+  dayType?: DayType | null | undefined
 }) {
   // While the backtest loads, an invisible copy holds the place of the band, so the chart
   // does not move down when the values arrive.
   const pending = backtest === null
-  const metrics = MODELS.map((m) =>
-    backtest ? findMetric(backtest, m.key, 'overall', 'all') : undefined,
-  )
+  const scope = backtest ? keyFigureScope(backtest, dayType) : null
+  const metrics = MODELS.map((_, i) => scope?.metrics[i])
   const largest = Math.max(0, ...metrics.map((metric) => metric?.mape ?? 0))
   return (
     <div
       className={pending ? 'key-figures key-figures-pending' : 'key-figures'}
       aria-hidden={pending ? true : undefined}
     >
-      <p className="key-figures-label">Backtest MAPE</p>
+      <p className="key-figures-label">{scope?.label ?? 'Backtest MAPE'}</p>
       <dl>
         {MODELS.map((m, i) => {
           const metric = metrics[i]
@@ -66,11 +67,7 @@ export function KeyFigures({
           )
         })}
       </dl>
-      {inputGaps ? (
-        <p className="key-figures-caveat">{CAVEAT}</p>
-      ) : (
-        <p className="key-figures-caveat-space" aria-hidden="true" data-text={CAVEAT} />
-      )}
+      {inputGaps ? <p className="key-figures-caveat">{CAVEAT}</p> : null}
     </div>
   )
 }

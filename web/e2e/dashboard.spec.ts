@@ -395,9 +395,9 @@ for (const scheme of ['light', 'dark'] as const) {
       'The newest load value available ended at 02:00 (UTC+1) on Fri 20 Nov 2026, so the ' +
         'forecast was made without the load values after that time.',
     )
-    await expect(page.locator('.key-figures-caveat')).toHaveText(
-      'The backtest assumes complete inputs; this forecast had missing inputs (see the notice below).',
-    )
+    // Below 1181 px the key figure panel has no note: the notice says it.
+    await expect(page.locator('.key-figures-caveat')).toBeHidden()
+    await expect(notice).toContainText('The backtest figures assume complete inputs.')
     await expect(notice.locator('li')).toHaveText([
       'the load of the last hour before the cutoff (09:00 to 10:00 on the day before)',
       'for some hours, the load of the same hour one and two days earlier',
@@ -573,7 +573,8 @@ for (const scheme of ['light', 'dark'] as const) {
       const note = page.locator('.stale-forecast')
       await expect(note).toHaveText(
         'No forecast has been issued for the 4 days from Tue 17 Nov 2026 to Fri 20 Nov 2026. ' +
-          'The newest forecast is for Mon 16 Nov 2026.',
+          'The newest forecast is for Mon 16 Nov 2026. ' +
+          'The forecast for Sat 21 Nov 2026 is expected by 21:00 today if the pipeline runs.',
       )
       await expect(page.locator('.stale-banner')).toHaveCount(0)
       // Between the headline and the day selector.

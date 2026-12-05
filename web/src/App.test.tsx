@@ -621,14 +621,15 @@ describe('Theme toggle', () => {
   })
 
   it('follows the system preference', async () => {
-    let listener: () => void = () => undefined
+    // Every query of the page shares the stub, so each subscriber is told of the change.
+    const listeners = new Set<() => void>()
     let dark = false
-    vi.stubGlobal('matchMedia', () => ({
+    vi.stubGlobal('matchMedia', (query: string) => ({
       get matches() {
-        return dark
+        return query === '(prefers-color-scheme: dark)' && dark
       },
-      addEventListener: (_: string, fn: () => void) => (listener = fn),
-      removeEventListener: () => undefined,
+      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
     }))
     mockFetch(routes())
     renderApp()
@@ -636,7 +637,9 @@ describe('Theme toggle', () => {
     expect(document.documentElement.dataset.theme).toBe('light')
     dark = true
     act(() => {
-      listener()
+      for (const listener of listeners) {
+        listener()
+      }
     })
     await waitFor(() => {
       expect(document.documentElement.dataset.theme).toBe('dark')

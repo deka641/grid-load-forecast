@@ -8,10 +8,17 @@ import { FORECAST_SERIES, LINE_STYLES, forecastOption, peakArrival } from '../ch
 import type { ChartLayout } from '../charts/options'
 import type { Palette } from '../charts/palette'
 import { NOT_AVAILABLE, formatGW, formatPercent } from '../lib/format'
-import { MODELS, dayErrors, hasActuals, headlineParts } from '../lib/metrics'
-import { daysPhrase, missingForecastDays, neighbours } from '../lib/days'
-import { hasInputGaps, loadMissingAfter, missingInputs, servedForecast } from '../lib/degraded'
+import { MODELS, actualPeakFigure, dayErrors, hasActuals, headlineParts } from '../lib/metrics'
+import { dayEndedAt, daysPhrase, missingForecastDays, neighbours, nextForecast } from '../lib/days'
+import {
+  COMPLETE_INPUTS,
+  hasInputGaps,
+  loadMissingAfter,
+  missingInputs,
+  servedForecast,
+} from '../lib/degraded'
 import { addDays, dayShort, offsetLabel, wallClock } from '../lib/time'
+import { useMediaQuery } from '../lib/useMediaQuery'
 import { KeyFigures } from './KeyFigures'
 import { Legend } from './Legend'
 import {
@@ -53,10 +60,30 @@ function FigureText({ figure }: { figure: string }) {
   )
 }
 
-function Headline({ forecast }: { forecast: ForecastDay }) {
+/**
+ * The actual peak under the forecast peak, on a day that has ended. Whether the line is there
+ * depends only on the day and the status time, which the loading hero knows too, so it holds
+ * the place and nothing moves when the forecast arrives (see HeroSkeleton).
+ */
+function ActualPeak({ points }: { points: readonly ForecastPoint[] }) {
+  const figure = actualPeakFigure(points)
+  return (
+    <p className="headline-actual">
+      {figure === null ? (
+        'Actual peak not known yet'
+      ) : (
+        <>
+          Actual peak <span className="ha-num">{figure}</span>
+        </>
+      )}
+    </p>
+  )
+}
+
+function Headline({ forecast, ended }: { forecast: ForecastDay; ended: boolean }) {
   const served = servedForecast(forecast.runs.lightgbm)
   const { lead, figure } = headlineParts(forecast.delivery_day, forecast.points, served)
-  return (
+  const headline = (
     <p className="headline">
       {figure === null ? (
         lead
@@ -72,9 +99,20 @@ function Headline({ forecast }: { forecast: ForecastDay }) {
       )}
     </p>
   )
+  if (!ended) {
+    return headline
+  }
+  return (
+    <div className="hero-peak">
+      {headline}
+      <ActualPeak points={forecast.points} />
+    </div>
+  )
 }
 
 const SKIPPED_NOTE_ID = 'skipped-days-note'
+/** The phone layout of styles.css, where the day selector takes the full row. */
+const PHONE = '(max-width: 640px)'
 
 /**
  * The days between the shown day and the previous listed one, which got no forecast: a day
@@ -98,7 +136,8 @@ function skippedDaysNote(older: string | undefined, current: string): string | n
  * (see FORECAST_DUE_FROM), so the headline is not read as the forecast for today. It needs
  * only the status, which is loaded before this section mounts, so it is in place from the
  * first frame and nothing moves when the forecast arrives. It names the newest day, not
- * the one shown, so it stays true when another day is chosen.
+ * the one shown, so it stays true when another day is chosen, and says when the next
+ * forecast is expected (see nextForecast).
  */
 function StaleForecastNote({ newest, now }: { newest: string | null; now: string }) {
   if (newest === null) {
@@ -108,25 +147,37 @@ function StaleForecastNote({ newest, now }: { newest: string | null; now: string
   if (missing === null) {
     return null
   }
+  const next = nextForecast(now)
   return (
     <p className="notice notice-warn stale-forecast">
       <strong>No forecast has been issued for {daysPhrase(missing.first, missing.last)}.</strong>{' '}
       The newest forecast is for {dayShort(newest)}.
+      {next === null
+        ? null
+        : ` The forecast for ${dayShort(next.day)} is expected ${next.when} if the pipeline runs.`}
     </p>
   )
 }
 
+/**
+ * `skipped`: the note on days without a forecast before the shown day, which describes the
+ * Previous day button. `noteInRow`: the note stands beside the controls; on phones it stands
+ * after the chart frame instead (see ForecastSection), and the button points there.
+ */
 function DaySelector({
   days,
   current,
   onSelect,
+  skipped,
+  noteInRow,
 }: {
   days: readonly string[]
   current: string
   onSelect: (day: string) => void
+  skipped: string | null
+  noteInRow: boolean
 }) {
   const { older, newer } = neighbours(days, current)
-  const skipped = skippedDaysNote(older, current)
   const options = days.includes(current) ? days : [current, ...days]
   // With a single day there is nothing to choose: plain text instead of dead controls.
   if (options.length < 2) {
@@ -184,7 +235,7 @@ function DaySelector({
           Next day
         </button>
       </div>
-      {skipped === null ? null : (
+      {skipped === null || !noteInRow ? null : (
         <p id={SKIPPED_NOTE_ID} className="inline-note">
           {skipped}
         </p>
@@ -308,7 +359,8 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
       return (
         <p>
           {notUsed} The baseline has no values either, because the load of seven days earlier is
-          missing too, so this day has no forecast of its own. Use the SMARD forecast.
+          missing too, so this day has no forecast of its own. {COMPLETE_INPUTS} Use the SMARD
+          forecast.
         </p>
       )
     }
@@ -318,7 +370,7 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
         {notUsed} The headline and the baseline line show the baseline instead, the load of the same
         hour seven days earlier
         {weekIntact ? ', which the missing hours do not affect' : ', where it has a value'}. Read
-        the backtest MAPE of the baseline for it, not that of LightGBM.
+        the backtest MAPE of the baseline for it, not that of LightGBM. {COMPLETE_INPUTS}
       </p>
     )
   }
@@ -332,8 +384,8 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
       return (
         <p>
           LightGBM is shown: every input it reads was present, but fewer than 90&nbsp;% of the load
-          values of the 168 hours before the cutoff were. The backtest assumes complete inputs, so
-          its figures may understate the error. Compare it with the baseline and the SMARD forecast.
+          values of the 168 hours before the cutoff were. {COMPLETE_INPUTS} They may understate the
+          error of this forecast. Compare it with the baseline and the SMARD forecast.
         </p>
       )
     }
@@ -343,16 +395,15 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
           LightGBM is shown: it has seen the load of the previous day missing in training, so it
           does not read it as zero, but its error grows. In a replay of stalls of 1 to 6 hours
           before the cutoff ({REPLAY}), its MAPE was 2.7&nbsp;% to 3.7&nbsp;%, against 2.6&nbsp;%
-          with complete inputs and 3.8&nbsp;% for the baseline; the backtest assumes every hour up
-          to the cutoff was published on time.{coverageNote} Compare it with the baseline and the
-          SMARD forecast.
+          with complete inputs and 3.8&nbsp;% for the baseline. {COMPLETE_INPUTS}
+          {coverageNote} Compare it with the baseline and the SMARD forecast.
         </p>
       )
     }
     return (
       <p>
-        LightGBM is shown. The backtest figures assume complete inputs and do not describe this
-        forecast. Compare it with the baseline and the SMARD forecast.
+        LightGBM is shown. {COMPLETE_INPUTS} They do not describe this forecast. Compare it with the
+        baseline and the SMARD forecast.
       </p>
     )
   }
@@ -366,8 +417,8 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
       {unseen
         ? 'a lag or mean other than the load of the previous day was missing, which the model read as zero load, so the forecast is likely to come out too low in the hours concerned.'
         : 'if a lag or mean other than the load of the previous day was missing, the model read it as zero load and the forecast may come out too low.'}{' '}
-      The backtest figures assume complete inputs and do not apply to it. Compare it with the
-      baseline and the SMARD forecast.
+      {COMPLETE_INPUTS} They do not apply to it. Compare it with the baseline and the SMARD
+      forecast.
     </p>
   )
 }
@@ -446,6 +497,10 @@ export function ForecastSection({ newest, now }: { newest: string | null; now: s
   // A failure that the page reports once for several sections keeps its Retry in the one
   // notice, which this section shows in the place of its headline.
   const sharedNotice = useSharedNotice()
+  // On phones the day selector takes the full row, and the note on skipped days would get a
+  // row of its own under it. The list of days arrives before the forecast, so that row would
+  // push the chart frame down while it loads; the note stands after the frame there instead.
+  const phone = useMediaQuery(PHONE)
   const shared = sharedNotice?.reason ?? null
   const notFound = day === undefined ? NO_FORECAST : noForecastFor(day)
   const failed = forecast.isError && isFailure(forecast.error, notFound)
@@ -469,14 +524,17 @@ export function ForecastSection({ newest, now }: { newest: string | null; now: s
   }
 
   const loaded = forecast.data !== undefined && !forecast.isError
+  // The day the forecast will be for: the requested one, or the newest before the list is in.
+  const pendingDay = requested ?? newest
+  const pendingEnded = pendingDay !== null && dayEndedAt(pendingDay, now)
   let hero
   if (loaded) {
     const gaps = hasInputGaps(forecast.data.runs.lightgbm)
     hero = (
       <div className="forecast-hero">
-        <Headline forecast={forecast.data} />
+        <Headline forecast={forecast.data} ended={dayEndedAt(forecast.data.delivery_day, now)} />
         {backtest.data ? (
-          <KeyFigures backtest={backtest.data} inputGaps={gaps} />
+          <KeyFigures backtest={backtest.data} inputGaps={gaps} dayType={forecast.data.day_type} />
         ) : backtest.isPending ? (
           <KeyFigures backtest={null} inputGaps={gaps} />
         ) : null}
@@ -484,9 +542,9 @@ export function ForecastSection({ newest, now }: { newest: string | null; now: s
     )
   } else if (hostsNotice || failed) {
     // Until Retry brings the forecast, the slot keeps the height it had while loading.
-    hero = <HeldHero>{hostsNotice ? <SharedNotice /> : null}</HeldHero>
+    hero = <HeldHero actual={pendingEnded}>{hostsNotice ? <SharedNotice /> : null}</HeldHero>
   } else if (forecast.isPending) {
-    hero = <HeroSkeleton />
+    hero = <HeroSkeleton actual={pendingEnded} />
   } else {
     hero = null
   }
@@ -494,6 +552,8 @@ export function ForecastSection({ newest, now }: { newest: string | null; now: s
   // The selector follows the requested day, not placeholder data still on screen.
   const shownDay = requested ?? forecast.data?.delivery_day
   const daysFailed = days.isError && shownDay === undefined
+  const skipped =
+    shownDay === undefined ? null : skippedDaysNote(neighbours(list, shownDay).older, shownDay)
   return (
     <section className="section" aria-labelledby="forecast-title">
       <h2 id="forecast-title" className="section-title eyebrow">
@@ -505,7 +565,13 @@ export function ForecastSection({ newest, now }: { newest: string | null; now: s
       <StaleForecastNote newest={newest} now={now} />
       <div className={daysFailed ? 'forecast-controls held' : 'forecast-controls'}>
         {shownDay !== undefined ? (
-          <DaySelector days={list} current={shownDay} onSelect={setDay} />
+          <DaySelector
+            days={list}
+            current={shownDay}
+            onSelect={setDay}
+            skipped={skipped}
+            noteInRow={!phone}
+          />
         ) : days.isPending ? (
           <ControlsSkeleton />
         ) : null}
@@ -525,6 +591,11 @@ export function ForecastSection({ newest, now }: { newest: string | null; now: s
       <div className="forecast-body" aria-busy={forecast.isPlaceholderData}>
         {body}
       </div>
+      {phone && skipped !== null ? (
+        <p id={SKIPPED_NOTE_ID} className="inline-note skipped-days-end">
+          {skipped}
+        </p>
+      ) : null}
     </section>
   )
 }

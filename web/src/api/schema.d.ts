@@ -268,6 +268,11 @@ export interface components {
         /** ForecastDay */
         ForecastDay: {
             /**
+             * Day Type
+             * @description Day type of the delivery day in the calendar of the model and the backtest: workday, saturday, or sunday_holiday for Sundays and nationwide public holidays (holidays of single states are workdays). The backtest metrics of scope day_type use the same values. Always set by this version; a client should read null or a missing field (API 0.1.5 and earlier) as unknown
+             */
+            day_type: ("workday" | "saturday" | "sunday_holiday") | null;
+            /**
              * Delivery Day
              * Format: date
              * @description Local delivery day (Europe/Berlin)

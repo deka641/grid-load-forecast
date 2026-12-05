@@ -65,6 +65,13 @@ export function missingInputs(checks: readonly string[] | null | undefined): str
 }
 
 /**
+ * In every variant of the degraded notice: below 1181 px the key figure panel has no note of
+ * its own, so the notice is where the reader learns that the backtest figures do not cover
+ * the day.
+ */
+export const COMPLETE_INPUTS = 'The backtest figures assume complete inputs.'
+
+/**
  * Whether the model run was issued with missing inputs or served the baseline in place of
  * LightGBM. Such a day gets the degraded notice, and the backtest figures beside it are marked
  * as measured with complete inputs.

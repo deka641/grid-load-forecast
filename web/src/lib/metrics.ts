@@ -2,6 +2,7 @@ import type {
   BacktestErrorDistribution,
   BacktestMetric,
   BacktestMetrics,
+  ForecastDay,
   ForecastPoint,
 } from '../api/client'
 import { formatGW, formatPercent } from './format'
@@ -70,7 +71,7 @@ export interface Peak {
 /** The highest value of the day of one forecast (LightGBM by default); the first one wins on ties. */
 export function forecastPeak(
   points: readonly ForecastPoint[],
-  key: ForecastKey = 'lightgbm',
+  key: ForecastKey | 'actual' = 'lightgbm',
 ): Peak | null {
   let peak: Peak | null = null
   for (const point of points) {
@@ -80,6 +81,24 @@ export function forecastPeak(
     }
   }
   return peak
+}
+
+/** The peak value and its hour, "75.9 GW at 11:00"; a repeated hour is named with its offset. */
+function peakFigure(points: readonly ForecastPoint[], peak: Peak): string {
+  const at = hourLabels(points.map((p) => p.ts))[points.findIndex((p) => p.ts === peak.ts)] ?? ''
+  return `${formatGW(peak.value)} at ${at}`
+}
+
+/**
+ * The highest actual load of the day and its hour, or null unless every hour has an actual:
+ * the maximum of a day still running, or of one with an unpublished hour, is no peak.
+ */
+export function actualPeakFigure(points: readonly ForecastPoint[]): string | null {
+  if (points.length === 0 || points.some((p) => p.actual === null)) {
+    return null
+  }
+  const peak = forecastPeak(points, 'actual')
+  return peak === null ? null : peakFigure(points, peak)
 }
 
 export interface HeadlineParts {
@@ -103,11 +122,9 @@ export function headlineParts(
   if (peak === null) {
     return { lead: `No model forecast for ${day}`, figure: null }
   }
-  // A repeated hour (02:00 on the autumn clock-change day) is named with its offset.
-  const at = hourLabels(points.map((p) => p.ts))[points.findIndex((p) => p.ts === peak.ts)] ?? ''
   const lead =
     served === 'baseline_week' ? `Baseline peak for ${day}:` : `Forecast peak for ${day}:`
-  return { lead, figure: `${formatGW(peak.value)} at ${at}` }
+  return { lead, figure: peakFigure(points, peak) }
 }
 
 export function headline(
@@ -126,6 +143,43 @@ export function findMetric(
   scopeValue: string,
 ): BacktestMetric | undefined {
   return backtest.metrics[model]?.[scope]?.find((m) => m.scope_value === scopeValue)
+}
+
+export type DayType = NonNullable<ForecastDay['day_type']>
+
+/** The day types of the backtest scope day_type, as named in the backtest report. */
+export const DAY_TYPE_LABELS: Record<DayType, string> = {
+  workday: 'workdays',
+  saturday: 'Saturdays',
+  sunday_holiday: 'Sundays and holidays',
+}
+
+export interface KeyFigureScope {
+  /** Under the values: which days the figures cover. */
+  label: string
+  metrics: (BacktestMetric | undefined)[]
+}
+
+/**
+ * The backtest MAPE of each forecast for the day type of the shown day (workday, Saturday, or
+ * Sunday and nationwide holiday, from the server's calendar), so the margin to allow fits the
+ * day. All days when the API does not name the day type or the backtest lacks the figure of a
+ * forecast for it, as a run stored before the scope: the three values always share one scope.
+ */
+export function keyFigureScope(
+  backtest: BacktestMetrics,
+  dayType: DayType | null | undefined,
+): KeyFigureScope {
+  if (dayType !== null && dayType !== undefined) {
+    const byType = MODELS.map((m) => findMetric(backtest, m.key, 'day_type', dayType))
+    if (byType.every((metric) => metric !== undefined)) {
+      return { label: `Backtest MAPE, ${DAY_TYPE_LABELS[dayType]}`, metrics: byType }
+    }
+  }
+  return {
+    label: 'Backtest MAPE, all days',
+    metrics: MODELS.map((m) => findMetric(backtest, m.key, 'overall', 'all')),
+  }
 }
 
 /** MAPE by local hour 0 to 23; missing hours are null. */
