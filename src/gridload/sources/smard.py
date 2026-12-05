@@ -36,7 +36,8 @@ RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 # had 14,777 to 16,606 bytes, the index files 5,994 to 8,738 bytes. SMARD sent
 # all of them without compression. The limit is about 20 times the largest.
 MAX_RESPONSE_BYTES = 350_000
-# Wall clock limit for one request attempt, from sending it to the last body byte.
+# Wall clock limit for reading the body of one request attempt; the header is bounded
+# only by the per read timeout.
 # The per read timeout of 30 s does not bound a body that arrives a byte at a time.
 # The largest measured body (16.9 kB, see above) arrives in well under a second;
 # 60 s leaves room for one read that waits close to its full 30 s and still ends

@@ -78,13 +78,13 @@ make loadtest     # parallel dashboard requests against the isolated stack
 
 The browser checks need Playwright's Chromium, installed once with `npx --prefix web playwright install chromium`.
 
-`make prod-check` first runs `make e2e`: the frontend build with its size budget, then the browser suite in `web/e2e` against that build, served on port 8532 with the production Content-Security-Policy and mocked API responses. Its tests cover the 25 hour day of the autumn clock change, Berlin time in a browser set to another time zone, the degraded, stale, stale forecast, busy and first-start notices, unpublished and negative prices, a single forecast day, both themes at several widths and accessibility with axe. They took 1 min 47 s including the build on an Intel Core i7-14650HX, which is why they are not part of `make verify`.
+`make prod-check` first runs `make e2e`: the frontend build with its size budget, then the browser suite in `web/e2e` against that build, served on port 8532 with the production Content-Security-Policy and mocked API responses. Its tests cover the 25 hour day of the autumn clock change, Berlin time in a browser set to another time zone, the degraded, stale, stale forecast, busy and first-start notices, unpublished and negative prices, a single forecast day, both themes at several widths and accessibility with axe. They took 272 s including the build on an Intel Core i7-14650HX (131 cases, 5 December 2026), which is why they are not part of `make verify`.
 
 `scripts/prod_check.sh` then builds the images, starts the stack as the project `grid-load-forecast-check` on port 8531 with a copy of the serving snapshot (the live stack on port 8530 and its volume are not touched), and checks:
 
 - the images with Trivy: HIGH and CRITICAL vulnerabilities with a fixed version fail the check unless `.trivyignore` accepts them, findings without a fix are counted but do not fail;
 - that all three services become healthy;
-- that the API logs the client address Caddy saw, not the web container's address and not a forged `X-Forwarded-For`;
+- that the API logs the client address Caddy determined, not the web container's address and not a forged `X-Forwarded-For`, and that a `CF-Connecting-IP` sent from the host reaches the API as the client address;
 - the security and cache headers, gzip compression of the hashed assets, a 404 for a missing asset, and the security headers without a `Server` header on the error responses Caddy answers itself;
 - that the snapshot is initialised, the main endpoints answer 200 and the range limit answers 422;
 - that `/health` and `/status` answer 200 for one client while another holds 400 connections, and that the web container survives 9,000 half-open connections (`scripts/loadtest_abuse.py`);

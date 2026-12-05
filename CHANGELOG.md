@@ -32,7 +32,7 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 ### Fixed
 
 - A malformed SMARD response (a body that cannot be decoded, invalid or deeply nested JSON, an out-of-range number or timestamp) no longer stops the whole run: it is logged as an error of that one file, like other invalid files, and the other series are loaded and published. Before, such a file ended the run without a snapshot, and every later run failed on it again.
-- A SMARD response larger than 350,000 bytes, as received or after decompression, is rejected and logged as an error of that file, and a request that takes longer than 60 seconds in total is retried like a timeout. The largest response measured on 5 December 2026 had 16,886 bytes. Before, only each single read had a time limit, so a source that sent data slowly could hold a run until its limit of 3 hours.
+- A SMARD response larger than 350,000 bytes, as received or after decompression, is rejected and logged as an error of that file, and a request whose body takes longer than 60 seconds is retried like a timeout. The largest response measured on 5 December 2026 had 16,886 bytes. Before, only each single read had a time limit, so a source that sent data slowly could hold a run until its limit of 3 hours.
 
 ## [0.1.5] - 2026-12-05
 

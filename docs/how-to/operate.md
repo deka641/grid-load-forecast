@@ -87,9 +87,9 @@ docker run --rm --network none --user 0 \
     -v grid-load-forecast_gridload-data:/data \
     -v "$PWD/data/backups/<timestamp>:/backup:ro" \
     grid-load-forecast-python:local \
-    sh -c 'find /data -mindepth 1 -delete && cp -a /backup/. /data/ && chown -R 10001 /data'
+    sh -c 'find /data -mindepth 1 -delete && cp -a /backup/. /data/ && chown -R 10001:10001 /data && find /data -type d -exec chmod 755 {} + && find /data -type f -exec chmod 644 {} +'
 docker compose start
-docker compose ps                              # all three services healthy
+docker compose ps                              # api and web healthy; the pipeline too once it covers the day due
 curl -s http://127.0.0.1:8530/api/v1/status    # snapshot_created_at and last_forecast of the backup
 ```
 
@@ -131,3 +131,5 @@ cloudflared runs on the host and forwards the public hostname to the dashboard. 
 Every request through the tunnel reaches Caddy from the same host address. Caddy therefore takes the client address from the `CF-Connecting-IP` header, which Cloudflare sets to the visitor's address and overwrites when a visitor sends one, and passes it to the API as the only entry of `X-Forwarded-For`. The per-client limits of the API (16 requests in flight, 2 query slots, half the byte budget) apply to each visitor, not to all visitors together. Caddy accepts the header only from private addresses, that is from the host and from the containers of the stack; requests without it, such as local ones on port 8530, count by their own address as before.
 
 With the `restart: "no"` of `compose.override.example.yaml`, the containers do not come back after a reboot of the host: the site is down until `docker compose up -d` starts the stack again. Rebuilding or recreating the `web` service interrupts the site for a few seconds.
+
+The tunnel does not limit the request rate. Add a rate limiting rule for the hostname in the Cloudflare dashboard (Security, WAF, Rate limiting rules), counted per IP, for example 100 requests in 10 seconds with a block of 10 seconds; the dashboard sends about 15 requests on a load. Until such a rule exists, only the per-client limits of the API apply.
