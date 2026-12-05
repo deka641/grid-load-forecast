@@ -162,10 +162,11 @@ def test_failing_steps_are_isolated(
     monkeypatch.setattr(service, "issue_forecast", boom)
     monkeypatch.setattr(service, "run_and_store_backtest", boom)
     with connect(settings.warehouse_path) as con:
-        failed = jobs.post_ingest_steps(
+        report = jobs.post_ingest_steps(
             con, settings, now=datetime(2025, 4, 29, 13, tzinfo=tz.BERLIN)
         )
-    assert failed == ["forecast", "backtest"]
+    assert report.failed == ["forecast", "backtest"]
+    assert report.warnings == []
     assert "forecast step failed" in caplog.text
     assert "backtest step failed" in caplog.text
 
@@ -348,9 +349,14 @@ def test_degraded_forecast_needs_recent_data(
 ) -> None:
     settings = _settings_with_warehouse(tmp_path, FIRST, LAST)
     with connect(settings.warehouse_path) as con:
-        jobs.post_ingest_steps(con, settings, now=datetime(2025, 6, 15, 20, 30, tzinfo=tz.BERLIN))
+        report = jobs.post_ingest_steps(
+            con, settings, now=datetime(2025, 6, 15, 20, 30, tzinfo=tz.BERLIN)
+        )
         assert con.execute("SELECT count(*) FROM forecast_runs").fetchone() == (0,)
-    assert "no load data in the 24 h before the cutoff" in caplog.text
+    message = "forecast for 2025-06-16 skipped: no load value in the 24 hours before the cutoff"
+    assert report.warnings == [message]
+    assert report.failed == []
+    assert message in caplog.text
 
 
 def test_backtest_is_attempted_at_most_once_a_day(tmp_path: Path) -> None:

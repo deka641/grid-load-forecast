@@ -30,7 +30,9 @@ Errors and warnings: an error is something that did not work (a chunk that could
 not be loaded or was kept because of a withdrawal, an index that could not be
 read, a source that stopped answering, a failed follow-up step). A warning is a
 known state of the source that nothing in the pipeline can change: a gap in a
-completed week that ended within the last 7 days. Both are written to
+completed week that ended within the last 7 days, or a forecast that was skipped
+because no load value of the 24 hours before its cutoff is available (see
+:mod:`gridload.pipeline.jobs`). Both are written to
 ``load_log`` (``error`` or ``warning``); errors of the run itself, which belong to
 no series, have ``series_key`` NULL. Warnings never change the run status.
 
@@ -165,6 +167,11 @@ class Ingestor:
         """Record an error of the run itself, such as a failed follow-up step."""
         result.errors.append(message)
         self._log(result.run_id, None, None, status="error", rows=0, message=message)
+
+    def log_run_warning(self, result: RunResult, message: str) -> None:
+        """Record a warning of the run itself; it does not change the run status."""
+        result.warnings.append(message)
+        self._log(result.run_id, None, None, status="warning", rows=0, message=message)
 
     def finish(self, run_id: str, status: str) -> None:
         """Set the final status of a run (also used when a later step fails)."""
