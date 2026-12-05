@@ -105,9 +105,10 @@ smoke: ## Live request against SMARD (not part of verify)
 
 # Uses Playwright's Chromium (npx --prefix web playwright install chromium) and port 8532.
 e2e: build ## Browser checks of the production build with fixture data (part of prod-check)
-	$(T) 300 npx --no-install --prefix web playwright test --config web/playwright.config.ts
+	# 131 cases took 272 s on 5 December 2026; the limit only stops a hung run.
+	$(T) 480 npx --no-install --prefix web playwright test --config web/playwright.config.ts
 
-prod-check: e2e ## Fixture browser checks, then a production-like build on port 8531 with a copy of the local data
+prod-check: e2e ## Fixture browser checks, then a production-like build on port 8531 with a copy of the live snapshot
 	$(T) 900 ./scripts/prod_check.sh
 
 loadtest: ## Parallel dashboard requests against the prod-check stack
