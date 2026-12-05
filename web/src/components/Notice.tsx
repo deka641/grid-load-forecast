@@ -158,9 +158,10 @@ export function Info({ children }: { children: string }) {
 }
 
 /**
- * A failure with its Retry. When a retry brings the data, the notice and its button go away;
- * focus then moves to the heading of the section the notice was in instead of falling back
- * to the start of the page.
+ * A failure with its Retry. Once Retry was used, whenever the notice goes away while focus
+ * would fall back to the start of the page, focus moves to the heading of the section the
+ * notice was in: when the retry brings the data, and also when a failed retry replaces this
+ * notice with another one.
  */
 export function ErrorNotice({ message, onRetry }: { message: string; onRetry: () => void }) {
   const retried = useRef<HTMLElement | null>(null)
