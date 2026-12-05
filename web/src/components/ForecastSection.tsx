@@ -112,7 +112,7 @@ function StaleForecastNote({ newest, now }: { newest: string | null; now: string
   return (
     <p className="notice notice-warn stale-forecast">
       <strong>No forecast has been issued for {daysPhrase(missing.first, missing.last)}.</strong>{' '}
-      The forecast shown first is the newest one, for {dayShort(newest)}.
+      The newest forecast is for {dayShort(newest)}.
     </p>
   )
 }
@@ -364,7 +364,7 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
       The values are LightGBM&apos;s output as computed. This forecast was stored before the
       pipeline checked whether the model can handle the missing inputs;{' '}
       {unseen
-        ? 'a lag or mean other than the load of the previous day was missing, which the model read as zero load, so the forecast comes out too low in the hours concerned.'
+        ? 'a lag or mean other than the load of the previous day was missing, which the model read as zero load, so the forecast is likely to come out too low in the hours concerned.'
         : 'if a lag or mean other than the load of the previous day was missing, the model read it as zero load and the forecast may come out too low.'}{' '}
       The backtest figures assume complete inputs and do not apply to it. Compare it with the
       baseline and the SMARD forecast.

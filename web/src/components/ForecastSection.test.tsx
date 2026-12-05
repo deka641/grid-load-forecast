@@ -62,7 +62,7 @@ describe('Degraded forecast notice', () => {
     // lag_7d is a lag the model never lacks in training, so the consequence is stated.
     expect(notice).toHaveTextContent(
       'a lag or mean other than the load of the previous day was missing, which the model ' +
-        'read as zero load, so the forecast comes out too low in the hours concerned.',
+        'read as zero load, so the forecast is likely to come out too low in the hours concerned.',
     )
     expect(notice).not.toHaveTextContent('may come out too low')
     expect(notice).not.toHaveAttribute('role', 'alert')
@@ -402,7 +402,7 @@ describe('Stale forecast note', () => {
     expect(note).not.toBeNull()
     expect(note).toHaveTextContent(
       'No forecast has been issued for the 4 days from Wed 2 Dec 2026 to Sat 5 Dec 2026. ' +
-        'The forecast shown first is the newest one, for Tue 1 Dec 2026.',
+        'The newest forecast is for Tue 1 Dec 2026.',
     )
     expect(note).toHaveClass('notice-warn')
     // It follows the headline and comes before the day selector.
@@ -442,7 +442,7 @@ describe('Stale forecast note', () => {
     await screen.findByText(/^Forecast peak for/)
     expect(screen.getByText(STALE).closest('.notice')).toHaveTextContent(
       'No forecast has been issued for Sat 21 Nov 2026. ' +
-        'The forecast shown first is the newest one, for Fri 20 Nov 2026.',
+        'The newest forecast is for Fri 20 Nov 2026.',
     )
   })
 
