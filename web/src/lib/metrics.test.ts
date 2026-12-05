@@ -134,8 +134,9 @@ describe('backtest sentences', () => {
   it('builds the method from the config', () => {
     expect(methodSentence(backtest())).toBe(
       'Delivery days from 6 Jan 2025 to 15 Nov 2026 are forecast at 12:00 (Europe/Berlin) ' +
-        'on the day before, using only hours that ended by 10:00. The model is retrained ' +
-        'every 7 days on all earlier complete days.',
+        'on the day before, using only hours that ended by 10:00 and assuming all of them ' +
+        'had been published by 12:00. The model is retrained every 7 days on all earlier ' +
+        'complete days.',
     )
   })
 
@@ -146,7 +147,8 @@ describe('backtest sentences', () => {
     }
     expect(methodSentence(data)).toBe(
       'Delivery days from 6 Jan 2025 to 15 Nov 2026 are forecast at 12:00 (Europe/Berlin) ' +
-        'on the day before. The model is retrained regularly on all earlier complete days.',
+        'on the day before, assuming every input was available at that time. The model is ' +
+        'retrained regularly on all earlier complete days.',
     )
     expect(methodSentence({ ...backtest(), config: { retrain_every: 1 } })).toContain(
       'retrained every 1 day on',
