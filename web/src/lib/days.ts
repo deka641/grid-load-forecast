@@ -61,6 +61,31 @@ export function dayEndedAt(day: string, instant: string): boolean {
  */
 export const FORECAST_DUE_FROM = '21:00'
 
+/** From this Berlin time on, the hourly runs issue the forecast for the next day. */
+export const FORECAST_FROM = '12:00'
+
+/**
+ * The next forecast the pipeline is expected to issue at `instant`, and when, for the note on
+ * missing forecasts: before 12:00 the one for tomorrow, between 12:00 and 21:00 today; from
+ * 12:00 it is due by 21:00 (FORECAST_DUE_FROM); from 21:00 on the next one is the one for the
+ * day after tomorrow, between 12:00 and 21:00 tomorrow. Null if the instant cannot be read.
+ */
+export function nextForecast(instant: string): { day: string; when: string } | null {
+  const epoch = Date.parse(instant)
+  if (Number.isNaN(epoch)) {
+    return null
+  }
+  const { day, time } = berlinParts(new Date(epoch))
+  const window = `between ${FORECAST_FROM} and ${FORECAST_DUE_FROM}`
+  if (time >= FORECAST_DUE_FROM) {
+    return { day: addDays(day, 2), when: `${window} tomorrow` }
+  }
+  if (time >= FORECAST_FROM) {
+    return { day: addDays(day, 1), when: `by ${FORECAST_DUE_FROM} today` }
+  }
+  return { day: addDays(day, 1), when: `${window} today` }
+}
+
 /** The calendar days from `first` to `last`, as one phrase: "Wed 2 Dec 2026 and Thu 3 ...". */
 export function daysPhrase(first: string, last: string): string {
   let count = 1

@@ -6,6 +6,7 @@ import {
   dueDayAt,
   missingForecastDays,
   neighbours,
+  nextForecast,
 } from './days'
 
 describe('days', () => {
@@ -45,6 +46,28 @@ describe('days', () => {
     expect(dueDayAt('2026-12-05T19:59:00Z', '21:00')).toBe('2026-12-05')
     expect(dueDayAt('2026-12-05T20:00:00Z', '21:00')).toBe('2026-12-06')
     expect(dueDayAt('not a time', '21:00')).toBeNull()
+  })
+
+  it('names the next forecast and when it is expected', () => {
+    const today = 'between 12:00 and 21:00 today'
+    expect(nextForecast('2026-12-05T00:00:00+01:00')).toEqual({ day: '2026-12-06', when: today })
+    expect(nextForecast('2026-12-05T11:59:00+01:00')).toEqual({ day: '2026-12-06', when: today })
+    expect(nextForecast('2026-12-05T12:00:00+01:00')).toEqual({
+      day: '2026-12-06',
+      when: 'by 21:00 today',
+    })
+    expect(nextForecast('2026-12-05T20:59:00+01:00')).toEqual({
+      day: '2026-12-06',
+      when: 'by 21:00 today',
+    })
+    expect(nextForecast('2026-12-05T21:00:00+01:00')).toEqual({
+      day: '2026-12-07',
+      when: 'between 12:00 and 21:00 tomorrow',
+    })
+    expect(nextForecast('2026-12-05T23:59:00+01:00')?.day).toBe('2026-12-07')
+    // Berlin time, not UTC: 11:30 UTC is 12:30 in Berlin.
+    expect(nextForecast('2026-12-05T11:30:00Z')?.when).toBe('by 21:00 today')
+    expect(nextForecast('not a time')).toBeNull()
   })
 
   it('tells whether a Berlin day has ended at an instant', () => {

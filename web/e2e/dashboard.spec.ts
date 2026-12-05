@@ -573,7 +573,8 @@ for (const scheme of ['light', 'dark'] as const) {
       const note = page.locator('.stale-forecast')
       await expect(note).toHaveText(
         'No forecast has been issued for the 4 days from Tue 17 Nov 2026 to Fri 20 Nov 2026. ' +
-          'The newest forecast is for Mon 16 Nov 2026.',
+          'The newest forecast is for Mon 16 Nov 2026. ' +
+          'The forecast for Sat 21 Nov 2026 is expected by 21:00 today if the pipeline runs.',
       )
       await expect(page.locator('.stale-banner')).toHaveCount(0)
       // Between the headline and the day selector.

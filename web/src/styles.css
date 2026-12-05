@@ -1029,6 +1029,11 @@ main {
   }
 }
 
+/* On phones the note on skipped days stands after the chart frame (see ForecastSection). */
+.skipped-days-end {
+  margin-top: 12px;
+}
+
 /* Legend and clock-change note sit together directly above the chart frame. */
 .chart-head {
   margin-top: 16px;

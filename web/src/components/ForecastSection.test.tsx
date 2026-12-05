@@ -405,6 +405,23 @@ describe('Day selector', () => {
     expect(screen.getByLabelText('Delivery day')).toHaveValue('2026-11-24')
   })
 
+  it('puts the note after the chart frame on phones and points the button there', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 640px)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    serve(fx.forecast('2026-11-24', false), ['2026-11-24', '2026-11-22'])
+    const { container } = renderApp()
+    await screen.findByText(/^Forecast peak for/)
+    const note = screen.getByText(/^No forecast was issued/)
+    expect(container.querySelector('.forecast-controls')).not.toContainElement(note)
+    expect(container.querySelector('.forecast-body')?.nextElementSibling).toBe(note)
+    expect(screen.getByRole('button', { name: 'Previous day' })).toHaveAccessibleDescription(
+      'No forecast was issued for Mon\u00a023\u00a0Nov\u00a02026.',
+    )
+  })
+
   it('counts calendar days across a clock change', async () => {
     serve(fx.forecast('2026-10-27', false), ['2026-10-27', '2026-10-24'])
     renderApp()
@@ -439,7 +456,9 @@ describe('Stale forecast note', () => {
     expect(note).not.toBeNull()
     expect(note).toHaveTextContent(
       'No forecast has been issued for the 4 days from Wed 2 Dec 2026 to Sat 5 Dec 2026. ' +
-        'The newest forecast is for Tue 1 Dec 2026.',
+        'The newest forecast is for Tue 1 Dec 2026. ' +
+        'The forecast for Sun 6 Dec 2026 is expected between 12:00 and 21:00 today if the ' +
+        'pipeline runs.',
     )
     expect(note).toHaveClass('notice-warn')
     // It follows the headline and comes before the day selector.
@@ -479,7 +498,24 @@ describe('Stale forecast note', () => {
     await screen.findByText(/^Forecast peak for/)
     expect(screen.getByText(STALE).closest('.notice')).toHaveTextContent(
       'No forecast has been issued for Sat 21 Nov 2026. ' +
-        'The newest forecast is for Fri 20 Nov 2026.',
+        'The newest forecast is for Fri 20 Nov 2026. ' +
+        'The forecast for Sun 22 Nov 2026 is expected between 12:00 and 21:00 tomorrow if the ' +
+        'pipeline runs.',
+    )
+  })
+
+  it('says the forecast for tomorrow is due by 21:00 in the afternoon', async () => {
+    const status = fx.status({
+      generated_at: '2026-12-05T12:00:00+01:00',
+      last_forecast: lastForecast('2026-12-04'),
+    })
+    serve(fx.forecast('2026-12-04', false), ['2026-12-04', '2026-12-03'], status)
+    renderApp()
+    await screen.findByText(/^Forecast peak for/)
+    expect(screen.getByText(STALE).closest('.notice')).toHaveTextContent(
+      'No forecast has been issued for Sat 5 Dec 2026. ' +
+        'The newest forecast is for Fri 4 Dec 2026. ' +
+        'The forecast for Sun 6 Dec 2026 is expected by 21:00 today if the pipeline runs.',
     )
   })
 

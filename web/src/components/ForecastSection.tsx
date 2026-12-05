@@ -9,7 +9,7 @@ import type { ChartLayout } from '../charts/options'
 import type { Palette } from '../charts/palette'
 import { NOT_AVAILABLE, formatGW, formatPercent } from '../lib/format'
 import { MODELS, actualPeakFigure, dayErrors, hasActuals, headlineParts } from '../lib/metrics'
-import { dayEndedAt, daysPhrase, missingForecastDays, neighbours } from '../lib/days'
+import { dayEndedAt, daysPhrase, missingForecastDays, neighbours, nextForecast } from '../lib/days'
 import {
   COMPLETE_INPUTS,
   hasInputGaps,
@@ -18,6 +18,7 @@ import {
   servedForecast,
 } from '../lib/degraded'
 import { addDays, dayShort, offsetLabel, wallClock } from '../lib/time'
+import { useMediaQuery } from '../lib/useMediaQuery'
 import { KeyFigures } from './KeyFigures'
 import { Legend } from './Legend'
 import {
@@ -110,6 +111,8 @@ function Headline({ forecast, ended }: { forecast: ForecastDay; ended: boolean }
 }
 
 const SKIPPED_NOTE_ID = 'skipped-days-note'
+/** The phone layout of styles.css, where the day selector takes the full row. */
+const PHONE = '(max-width: 640px)'
 
 /**
  * The days between the shown day and the previous listed one, which got no forecast: a day
@@ -133,7 +136,8 @@ function skippedDaysNote(older: string | undefined, current: string): string | n
  * (see FORECAST_DUE_FROM), so the headline is not read as the forecast for today. It needs
  * only the status, which is loaded before this section mounts, so it is in place from the
  * first frame and nothing moves when the forecast arrives. It names the newest day, not
- * the one shown, so it stays true when another day is chosen.
+ * the one shown, so it stays true when another day is chosen, and says when the next
+ * forecast is expected (see nextForecast).
  */
 function StaleForecastNote({ newest, now }: { newest: string | null; now: string }) {
   if (newest === null) {
@@ -143,25 +147,37 @@ function StaleForecastNote({ newest, now }: { newest: string | null; now: string
   if (missing === null) {
     return null
   }
+  const next = nextForecast(now)
   return (
     <p className="notice notice-warn stale-forecast">
       <strong>No forecast has been issued for {daysPhrase(missing.first, missing.last)}.</strong>{' '}
       The newest forecast is for {dayShort(newest)}.
+      {next === null
+        ? null
+        : ` The forecast for ${dayShort(next.day)} is expected ${next.when} if the pipeline runs.`}
     </p>
   )
 }
 
+/**
+ * `skipped`: the note on days without a forecast before the shown day, which describes the
+ * Previous day button. `noteInRow`: the note stands beside the controls; on phones it stands
+ * after the chart frame instead (see ForecastSection), and the button points there.
+ */
 function DaySelector({
   days,
   current,
   onSelect,
+  skipped,
+  noteInRow,
 }: {
   days: readonly string[]
   current: string
   onSelect: (day: string) => void
+  skipped: string | null
+  noteInRow: boolean
 }) {
   const { older, newer } = neighbours(days, current)
-  const skipped = skippedDaysNote(older, current)
   const options = days.includes(current) ? days : [current, ...days]
   // With a single day there is nothing to choose: plain text instead of dead controls.
   if (options.length < 2) {
@@ -219,7 +235,7 @@ function DaySelector({
           Next day
         </button>
       </div>
-      {skipped === null ? null : (
+      {skipped === null || !noteInRow ? null : (
         <p id={SKIPPED_NOTE_ID} className="inline-note">
           {skipped}
         </p>
@@ -481,6 +497,10 @@ export function ForecastSection({ newest, now }: { newest: string | null; now: s
   // A failure that the page reports once for several sections keeps its Retry in the one
   // notice, which this section shows in the place of its headline.
   const sharedNotice = useSharedNotice()
+  // On phones the day selector takes the full row, and the note on skipped days would get a
+  // row of its own under it. The list of days arrives before the forecast, so that row would
+  // push the chart frame down while it loads; the note stands after the frame there instead.
+  const phone = useMediaQuery(PHONE)
   const shared = sharedNotice?.reason ?? null
   const notFound = day === undefined ? NO_FORECAST : noForecastFor(day)
   const failed = forecast.isError && isFailure(forecast.error, notFound)
@@ -532,6 +552,8 @@ export function ForecastSection({ newest, now }: { newest: string | null; now: s
   // The selector follows the requested day, not placeholder data still on screen.
   const shownDay = requested ?? forecast.data?.delivery_day
   const daysFailed = days.isError && shownDay === undefined
+  const skipped =
+    shownDay === undefined ? null : skippedDaysNote(neighbours(list, shownDay).older, shownDay)
   return (
     <section className="section" aria-labelledby="forecast-title">
       <h2 id="forecast-title" className="section-title eyebrow">
@@ -543,7 +565,13 @@ export function ForecastSection({ newest, now }: { newest: string | null; now: s
       <StaleForecastNote newest={newest} now={now} />
       <div className={daysFailed ? 'forecast-controls held' : 'forecast-controls'}>
         {shownDay !== undefined ? (
-          <DaySelector days={list} current={shownDay} onSelect={setDay} />
+          <DaySelector
+            days={list}
+            current={shownDay}
+            onSelect={setDay}
+            skipped={skipped}
+            noteInRow={!phone}
+          />
         ) : days.isPending ? (
           <ControlsSkeleton />
         ) : null}
@@ -563,6 +591,11 @@ export function ForecastSection({ newest, now }: { newest: string | null; now: s
       <div className="forecast-body" aria-busy={forecast.isPlaceholderData}>
         {body}
       </div>
+      {phone && skipped !== null ? (
+        <p id={SKIPPED_NOTE_ID} className="inline-note skipped-days-end">
+          {skipped}
+        </p>
+      ) : null}
     </section>
   )
 }
