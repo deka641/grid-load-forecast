@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -86,8 +87,10 @@ def test_load_publishes_snapshot_and_heartbeat(
     # The run just succeeded, so the age of the newest load value decides health.
     newest = datetime(2026, 11, 20, 9, 45, tzinfo=UTC)
     assert heartbeat.is_healthy(beat, FIXTURE_NOW)
-    assert heartbeat.is_healthy(beat, newest + timedelta(hours=12))
-    assert not heartbeat.is_healthy(beat, newest + timedelta(hours=12, minutes=1))
+    # No forecast was issued; with one for the next day only the load age counts.
+    with_forecast = replace(beat, newest_forecast_day="2026-11-21")
+    assert heartbeat.is_healthy(with_forecast, newest + timedelta(hours=12))
+    assert not heartbeat.is_healthy(with_forecast, newest + timedelta(hours=12, minutes=1))
 
 
 def test_failed_load_keeps_previous_success(settings: Settings, fake: FakeSmard) -> None:
@@ -357,6 +360,40 @@ def test_heartbeat_records_newest_load_value(settings: Settings, fake: FakeSmard
     beat = heartbeat.read(settings.heartbeat_path)
     assert beat is not None
     assert beat.newest_load == "2026-11-20T09:45:00+00:00"
+
+
+def test_heartbeat_records_newest_forecast_day(settings: Settings, fake: FakeSmard) -> None:
+    def issue(
+        con: duckdb.DuckDBPyConnection, _s: Settings, _tick: Callable[[], None]
+    ) -> jobs.StepReport:
+        # A later baseline run does not count: /status reports the newest LightGBM run.
+        rows = [("a", "lightgbm", "2026-11-21"), ("b", "baseline_week", "2026-11-22")]
+        for run_id, model, day in rows:
+            con.execute(
+                "INSERT INTO forecast_runs VALUES (?, ?, ?, ?, ?, '{}')",
+                [run_id, model, FIXTURE_NOW, day, FIXTURE_NOW],
+            )
+        return jobs.StepReport()
+
+    jobs.load(
+        settings,
+        mode="backfill",
+        keys=["load"],
+        client_factory=lambda _s: fake.client(),
+        post_ingest=issue,
+    )
+    first = heartbeat.read(settings.heartbeat_path)
+    assert first is not None
+    assert first.newest_forecast_day == "2026-11-21"
+    # A failed run keeps the recorded day, through the running beats and the end.
+    fake.override(chunk_name(CATALOG[0], recorded_chunks(CATALOG[0])[-1]), b"")
+    result = jobs.load(
+        settings, mode="incremental", keys=["load"], client_factory=lambda _s: fake.client()
+    )
+    assert result.status == "failed"
+    second = heartbeat.read(settings.heartbeat_path)
+    assert second is not None
+    assert second.newest_forecast_day == "2026-11-21"
 
 
 def test_failed_follow_up_step_makes_the_run_partial(settings: Settings, fake: FakeSmard) -> None:

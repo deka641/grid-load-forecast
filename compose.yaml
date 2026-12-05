@@ -45,7 +45,8 @@ services:
     cpus: 4
     healthcheck:
       # Healthy while a run reports progress, or if the last ok or partial run is under
-      # 26 h old and the newest load value under 12 h old.
+      # 26 h old, the newest load value under 12 h old and the forecast due is issued
+      # (the next day's from 21:00 Berlin).
       test: ["CMD", "gridload", "healthcheck"]
       interval: 60s
       timeout: 10s
