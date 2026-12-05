@@ -250,14 +250,14 @@ for (const scheme of ['light', 'dark'] as const) {
 const FONT_LIMIT = 0.02
 
 for (const scheme of ['light', 'dark'] as const) {
-  for (const width of [390, 320]) {
+  for (const width of [1440, 390, 320]) {
     test(`keeps the layout in place when the web fonts arrive late in ${scheme} at ${String(width)} px`, async ({
       browser,
     }) => {
       const context = await browser.newContext({
         colorScheme: scheme,
         viewport: { width, height: 900 },
-        deviceScaleFactor: 2,
+        deviceScaleFactor: width < 600 ? 2 : 1,
         timezoneId: 'Europe/Berlin',
       })
       const page = await context.newPage()
