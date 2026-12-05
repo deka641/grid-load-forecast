@@ -14,6 +14,7 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 - `make prod-check` takes the serving snapshot from the running API container of the live stack when `GRIDLOAD_DATA_DIR` is not set, so the browser checks run on current data. Without a live stack it uses `data/serving.duckdb` and fails if that file is older than 7 days.
 - The dashboard listens on `127.0.0.1:8530` instead of 8460, `make prod-check` uses port 8531 instead of 8461, and the browser tests port 8532 instead of 8471, so the stack no longer collides with other local services on the 846x ports. A `compose.override.yaml` copied from an earlier example still sets 8460: change its port to 8530 or copy the example again.
+- The image scan in `make prod-check` no longer mounts the Docker socket into Trivy: it scans each image as a `docker save` tar in a container without network, read-only and without capabilities. HIGH findings with a fixed version now fail the check like CRITICAL ones, unless `.trivyignore` accepts them with a reason and a review date; it accepts the two Caddy findings CVE-2026-78661 and CVE-2026-116587. Findings without a fix are counted, not listed. Trivy moves from 0.68.1 to 0.76.2.
 
 ## [0.1.5] - 2026-12-05
 

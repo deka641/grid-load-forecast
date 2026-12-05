@@ -82,7 +82,7 @@ The browser checks need Playwright's Chromium, installed once with `npx --prefix
 
 `scripts/prod_check.sh` then builds the images, starts the stack as the project `grid-load-forecast-check` on port 8531 with a copy of the serving snapshot (the live stack on port 8530 and its volume are not touched), and checks:
 
-- the images with Trivy: critical vulnerabilities with a fix fail the check, high ones are listed;
+- the images with Trivy: HIGH and CRITICAL vulnerabilities with a fixed version fail the check unless `.trivyignore` accepts them, findings without a fix are counted but do not fail;
 - that all three services become healthy;
 - that the API logs the client address Caddy saw, not the web container's address and not a forged `X-Forwarded-For`;
 - the security and cache headers, gzip compression of the hashed assets, a 404 for a missing asset, and the security headers without a `Server` header on the error responses Caddy answers itself;
@@ -91,6 +91,10 @@ The browser checks need Playwright's Chromium, installed once with `npx --prefix
 - the real-data dashboard in the browser (`web/live`): light and dark theme at 1440 and 390 px, no console errors or warnings, no Content-Security-Policy violations, no sideways scrolling and no serious or critical axe findings.
 
 The snapshot comes from the directory in `GRIDLOAD_DATA_DIR` if that is set. Otherwise the script copies `serving.duckdb` out of the running API container of the live stack (`docker compose cp`, read only); the pipeline publishes the snapshot with an atomic rename, so the copy is always complete. Without a running live stack it falls back to `data/serving.duckdb` and fails if that file is older than 7 days, because the live browser checks expect a current context week. `PROD_CHECK_SELECT_ONLY=1 ./scripts/prod_check.sh` prints which snapshot would be used and stops there.
+
+Trivy never sees the Docker socket, which would give it root on the host: the script exports each image with `docker save` into a temporary directory and scans the tar with `trivy image --input`, in a container with a read-only root file system, no capabilities and no network. Only the preceding database update has network; it fills the volume `grid-load-forecast-trivy-cache`. Each entry in `.trivyignore` carries the reason and a review date as `exp:`; after that date the entry lapses and the finding fails the check again. `PROD_CHECK_SCAN_ONLY=1 ./scripts/prod_check.sh [image ...]` runs only the scan, by default on the check images, and starts no container besides Trivy.
+
+The Trivy image is pinned by version and digest in `scripts/prod_check.sh` and, like the gitleaks pin in the `Makefile`, updated by hand, because Dependabot reads neither. Take a release that is at least seven days old and its digest from `docker buildx imagetools inspect aquasec/trivy:<version>`.
 
 The stack keeps running for `make loadtest`; `make prod-down` removes it.
 
