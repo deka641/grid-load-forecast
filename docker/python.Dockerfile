@@ -30,10 +30,12 @@ ARG SUPERCRONIC_SHA256_arm64=4ae22576a78223d8ccdf5f3b3660a5cbb5288416bf0ca96afc4
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
          libgomp1=14.2.0-19 curl=8.14.1-2+deb13u7 ca-certificates=20250419+deb13u1 \
-    # Security fix newer than the base image (libzstd1: CVE-2026-124851), exempt from
-    # the wait period. Remove it once the pinned base image digest includes the fix.
+    # Security fixes newer than the base image (libzstd1: CVE-2026-124851; libssl3t64,
+    # openssl, openssl-provider-legacy: CVE-2026-107494, CVE-2026-124709), exempt from
+    # the wait period. Remove each once the pinned base image digest includes its fix.
     && apt-get install -y --no-install-recommends --only-upgrade \
-         libzstd1=1.5.7+dfsg-1+deb13u1 \
+         libzstd1=1.5.7+dfsg-1+deb13u1 libssl3t64=3.5.10-1~deb13u1 openssl=3.5.10-1~deb13u1 \
+         openssl-provider-legacy=3.5.10-1~deb13u1 \
     && case "${TARGETARCH}" in \
          amd64) sha="${SUPERCRONIC_SHA256_amd64}" ;; \
          arm64) sha="${SUPERCRONIC_SHA256_arm64}" ;; \
