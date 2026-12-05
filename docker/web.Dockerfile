@@ -6,5 +6,8 @@ COPY web ./
 RUN npm run build
 
 FROM caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+# Security fixes newer than the base image (libssl3, libcrypto3: CVE-2026-107494,
+# CVE-2026-124709; busybox: CVE-2026-140044). Remove once the pinned digest includes them.
+RUN apk upgrade --no-cache libssl3 libcrypto3 busybox busybox-binsh ssl_client
 COPY docker/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /web/dist /srv
