@@ -655,6 +655,17 @@ main {
   color: color-mix(in srgb, var(--color-model) 70%, var(--color-muted));
 }
 
+/* On a day the baseline serves, the figure is not the model's, so it drops the model colour.
+   The legend of the forecast chart marks LightGBM empty exactly on such days ("not used for
+   this day"), which is the hook here. */
+.section:has(.legend-item.is-empty > .stroke-lightgbm) .headline-figure {
+  color: var(--color-ink);
+}
+
+.section:has(.legend-item.is-empty > .stroke-lightgbm) :is(.hf-unit, .hf-at) {
+  color: var(--color-muted);
+}
+
 /* The key figures as a small raised panel beside the peak. */
 .key-figures {
   padding: 14px 18px;
