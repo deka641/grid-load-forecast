@@ -696,6 +696,7 @@ def test_status_reports_freshness_runs_and_licence(
         "degraded": None,
         "degraded_checks": None,
         "served_model": None,
+        "last_load_ts": None,
     }
     assert body["attribution"] == "Bundesnetzagentur | SMARD.de"
     assert body["licence"] == "CC BY 4.0"

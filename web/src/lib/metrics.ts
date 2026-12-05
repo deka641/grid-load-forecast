@@ -141,7 +141,10 @@ function positiveInteger(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
 }
 
-/** The backtest method from the run config; parts whose keys are missing are left out. */
+/**
+ * The backtest method from the run config; parts whose keys are missing are left out. It
+ * states that the backtest assumes every input arrived on time, as stored today.
+ */
 export function methodSentence(backtest: BacktestMetrics): string {
   const { config } = backtest
   const cutoff = config.feature_cutoff_hours_before_origin
@@ -152,8 +155,9 @@ export function methodSentence(backtest: BacktestMetrics): string {
   const retrain = positiveInteger(config.retrain_every)
   const using =
     cutoffHour === null
-      ? ''
-      : `, using only hours that ended by ${String(cutoffHour).padStart(2, '0')}:00`
+      ? ', assuming every input was available at that time'
+      : `, using only hours that ended by ${String(cutoffHour).padStart(2, '0')}:00 and ` +
+        'assuming all of them had been published by 12:00'
   const first =
     `Delivery days from ${dayPlain(backtest.first_day)} to ${dayPlain(backtest.last_day)} ` +
     `are forecast at 12:00 (Europe/Berlin) on the day before${using}.`

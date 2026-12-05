@@ -31,6 +31,7 @@ interface MockOptions {
   onForecast?: () => void
   degradedChecks?: string[]
   servedModel?: 'lightgbm' | 'baseline_week'
+  lastLoadTs?: string
   days?: string[]
   priceEnd?: number
   priceGap?: readonly [number, number]
@@ -76,6 +77,7 @@ async function mockApi(page: Page, options: MockOptions = {}) {
             url.searchParams.get('delivery_day') ?? fixtures.LATEST_DAY,
             options.degradedChecks,
             options.servedModel,
+            options.lastLoadTs,
           ),
         )
       case '/api/v1/backtest/metrics':
@@ -384,10 +386,18 @@ for (const scheme of ['light', 'dark'] as const) {
     await mockApi(page, {
       degradedChecks: ['cutoff_hour_missing', 'lag_1d', 'lag_2d', 'x_new'],
       servedModel: 'baseline_week',
+      lastLoadTs: '2026-11-20T01:00:00+01:00',
     })
     await open(page)
     const notice = page.locator('.forecast-body .notice-warn')
     await expect(notice).toContainText('Computed with incomplete load data.')
+    await expect(notice).toContainText(
+      'The newest load value available ended at 02:00 (UTC+1) on Fri 20 Nov 2026, so the ' +
+        'forecast was made without the load values after that time.',
+    )
+    await expect(page.locator('.key-figures-caveat')).toHaveText(
+      'The backtest assumes complete inputs; this forecast had missing inputs (see the notice below).',
+    )
     await expect(notice.locator('li')).toHaveText([
       'the load of the last hour before the cutoff (09:00 to 10:00 on the day before)',
       'for some hours, the load of the same hour one and two days earlier',
@@ -408,6 +418,7 @@ test('shows no degraded notice for a complete forecast', async ({ browser }) => 
   await mockApi(page)
   await open(page)
   await expect(page.locator('.notice-warn')).toHaveCount(0)
+  await expect(page.locator('.key-figures-caveat')).toHaveCount(0)
   await page.close()
 })
 

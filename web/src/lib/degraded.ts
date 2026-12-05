@@ -1,5 +1,6 @@
 import type { ForecastRunInfo } from '../api/client'
 import type { ForecastKey } from './metrics'
+import { dayShort, hourEndBerlin, localDay, offsetLabel, wallClock } from './time'
 
 /**
  * Plain-language names of the failed input checks of a degraded forecast. The checks
@@ -61,6 +62,38 @@ export function missingInputs(checks: readonly string[] | null | undefined): str
     phrases.push(phrases.length === 0 ? 'some of its input data' : 'other input data')
   }
   return phrases
+}
+
+/**
+ * Whether the model run was issued with missing inputs or served the baseline in place of
+ * LightGBM. Such a day gets the degraded notice, and the backtest figures beside it are marked
+ * as measured with complete inputs.
+ */
+export function hasInputGaps(run: ForecastRunInfo | undefined): run is ForecastRunInfo {
+  return run !== undefined && (run.degraded === true || run.served_model === 'baseline_week')
+}
+
+const HOUR_START = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?[+-]\d{2}:\d{2}$/
+
+/**
+ * When the newest load value the forecast could use ended, if it ended before the cutoff:
+ * "03:00 (UTC+1) on Thu 19 Nov 2026". Null when the newest hour before the cutoff was present
+ * (no cutoff_hour_missing), and for runs that do not name it (last_load_ts null or missing).
+ */
+export function loadMissingAfter(run: ForecastRunInfo): string | null {
+  const start = run.last_load_ts
+  if (
+    typeof start !== 'string' ||
+    !HOUR_START.test(start) ||
+    !(run.degraded_checks ?? []).includes('cutoff_hour_missing')
+  ) {
+    return null
+  }
+  const end = hourEndBerlin(start)
+  if (end === null) {
+    return null
+  }
+  return `${wallClock(end)} (${offsetLabel(end)}) on ${dayShort(localDay(end))}`
 }
 
 /**

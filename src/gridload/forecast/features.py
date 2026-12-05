@@ -13,7 +13,7 @@ strictly past data.
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
 import polars as pl
@@ -99,6 +99,13 @@ class History:
         if hi == 0 or end_ms - (int(self.ts[hi - 1]) + HOUR_MS) > max_age_hours * HOUR_MS:
             return math.nan
         return float(self.values[hi - 1])
+
+    def newest_hour(self, cutoff: datetime) -> datetime | None:
+        """Start (UTC) of the newest hour that ended by ``cutoff``, however old; None if none."""
+        hi = int(np.searchsorted(self.ts, to_ms(cutoff) - HOUR_MS, side="right"))
+        if hi == 0:
+            return None
+        return datetime.fromtimestamp(int(self.ts[hi - 1]) / 1000, tz=UTC)
 
     def has_hour_before(self, cutoff: datetime) -> bool:
         """True if the hour that ends exactly at ``cutoff`` is present."""

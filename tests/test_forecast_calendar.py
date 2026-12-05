@@ -100,6 +100,11 @@ def test_history_lookups_respect_cutoff() -> None:
     assert history.last_value(t0 + 2 * hour) == 2.0
     assert np.isnan(history.last_value(t0 + 10 * hour))
     assert np.isnan(History(np.array([], dtype=np.int64), np.array([])).last_value(t0))
+    # The newest hour that ended by the cutoff, also when it is older than six hours.
+    assert history.newest_hour(t0 + 10 * hour) == t0 + 2 * hour
+    assert history.newest_hour(t0 + 3 * hour - timedelta(minutes=1)) == t0 + hour
+    assert history.newest_hour(t0 + hour - timedelta(minutes=1)) is None
+    assert History(np.array([], dtype=np.int64), np.array([])).newest_hour(t0) is None
     assert history.has_hour_before(t0 + 3 * hour)
     assert not history.has_hour_before(t0 + 4 * hour)
     assert len(history) == 3

@@ -129,6 +129,26 @@ def served_model(details: str | None) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def last_load_ts(details: str | None) -> datetime | None:
+    """``last_load_ts`` from the JSON details of a forecast run in Europe/Berlin, or None.
+
+    None for runs stored before it was recorded and for values that are not an ISO 8601
+    timestamp with an offset.
+    """
+    try:
+        parsed = json.loads(details) if details is not None else None
+    except ValueError:
+        return None
+    value = parsed.get("last_load_ts") if isinstance(parsed, dict) else None
+    if not isinstance(value, str):
+        return None
+    try:
+        ts = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return to_local(ts) if ts.tzinfo is not None else None
+
+
 def latest_forecast_day(cur: duckdb.DuckDBPyConnection) -> date | None:
     row = cur.execute(
         "SELECT max(delivery_day) FROM forecast_runs WHERE model = ?", [PRIMARY_MODEL]
@@ -205,6 +225,7 @@ def _run_info(
         degraded=degraded,
         degraded_checks=checks,
         served_model=served_model(details),
+        last_load_ts=last_load_ts(details),
     )
 
 
@@ -372,6 +393,7 @@ def last_forecast(cur: duckdb.DuckDBPyConnection) -> LastForecast | None:
         degraded=degraded,
         degraded_checks=checks,
         served_model=served_model(details),
+        last_load_ts=last_load_ts(details),
     )
 
 

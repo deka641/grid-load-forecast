@@ -214,6 +214,68 @@ describe('Degraded forecast notice', () => {
     expect(await screen.findByText('some of its input data')).toBeInTheDocument()
   })
 
+  it('names the time after which the load values were missing after a stall', async () => {
+    // A stall of 8 hours: the newest load hour is 01:00 to 02:00, LightGBM is not used.
+    const day = fx.forecast('2026-11-21', false)
+    for (const point of day.points) {
+      point.lightgbm = null
+    }
+    day.runs = {
+      lightgbm: run({
+        degraded: true,
+        degraded_checks: ['cutoff_hour_missing', 'lag_1d'],
+        served_model: 'baseline_week',
+        last_load_ts: '2026-11-20T01:00:00+01:00',
+      }),
+    }
+    serve(day)
+    renderApp()
+    const notice = (await screen.findByText(NOTICE)).closest('.notice')
+    expect(notice).toHaveTextContent(
+      'Computed with incomplete load data. The newest load value available ended at 02:00 ' +
+        '(UTC+1) on Fri 20 Nov 2026, so the forecast was made without the load values after ' +
+        'that time. When this forecast was issued, these inputs were missing:',
+    )
+    expect(notice).toHaveTextContent('LightGBM was not used for this day')
+  })
+
+  it('names the time on the autumn clock-change day with its offset', async () => {
+    const day = fx.forecast('2026-11-21', false)
+    day.runs = {
+      lightgbm: run({
+        degraded: true,
+        degraded_checks: ['cutoff_hour_missing', 'lag_1d'],
+        served_model: 'lightgbm',
+        last_load_ts: '2026-10-25T02:00:00+02:00',
+      }),
+    }
+    serve(day)
+    renderApp()
+    const notice = (await screen.findByText(NOTICE)).closest('.notice')
+    expect(notice).toHaveTextContent('ended at 02:00 (UTC+1) on Sun 25 Oct 2026')
+  })
+
+  it.each([
+    ['the hour before the cutoff was present', ['lag_14d'], '2026-11-20T09:00:00+01:00'],
+    ['the run names no newest hour', ['cutoff_hour_missing', 'lag_1d'], null],
+    ['the run predates the field', ['cutoff_hour_missing', 'lag_1d'], undefined],
+  ])('names no time when %s', async (_, checks, last) => {
+    const day = fx.forecast('2026-11-21', false)
+    day.runs = {
+      lightgbm: run({
+        degraded: true,
+        degraded_checks: checks,
+        served_model: 'baseline_week',
+        ...(last === undefined ? {} : { last_load_ts: last }),
+      }),
+    }
+    serve(day)
+    renderApp()
+    const notice = (await screen.findByText(NOTICE)).closest('.notice')
+    expect(notice).not.toHaveTextContent('newest load value')
+    expect(notice).toHaveTextContent('Computed with incomplete load data. When this forecast')
+  })
+
   it.each([
     ['false', { degraded: false, degraded_checks: [] }],
     ['null', { degraded: null, degraded_checks: null }],

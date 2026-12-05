@@ -109,6 +109,15 @@ SERVED_MODEL = (
     "was recorded"
 )
 
+LAST_LOAD_TS = (
+    "Start of the newest hour of actual load (filter 410) the forecast could use: the newest "
+    "hour that ended by the cutoff (10:00 Europe/Berlin on the day before delivery) and was "
+    "loaded when the forecast was issued, Europe/Berlin offset. 09:00 on the day before "
+    "delivery when the inputs were complete; an earlier hour means the load values after the "
+    "end of that hour were missing. Null for baseline runs, runs stored before this was "
+    "recorded, and runs without any load hour before the cutoff"
+)
+
 
 ISSUED_AT = (
     "Forecast origin: 12:00 Europe/Berlin on the day before delivery. The forecast uses only "
@@ -130,6 +139,7 @@ class ForecastRunInfo(BaseModel):
     degraded: bool | None = Field(default=None, description=DEGRADED)
     degraded_checks: list[str] | None = Field(default=None, description=DEGRADED_CHECKS)
     served_model: str | None = Field(default=None, description=SERVED_MODEL)
+    last_load_ts: datetime | None = Field(default=None, description=LAST_LOAD_TS)
 
 
 class ForecastDay(BaseModel):
@@ -255,6 +265,7 @@ class LastForecast(BaseModel):
     degraded: bool | None = Field(default=None, description=DEGRADED)
     degraded_checks: list[str] | None = Field(default=None, description=DEGRADED_CHECKS)
     served_model: str | None = Field(default=None, description=SERVED_MODEL)
+    last_load_ts: datetime | None = Field(default=None, description=LAST_LOAD_TS)
 
 
 class Status(BaseModel):

@@ -357,6 +357,19 @@
             "title": "Issued At",
             "type": "string"
           },
+          "last_load_ts": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start of the newest hour of actual load (filter 410) the forecast could use: the newest hour that ended by the cutoff (10:00 Europe/Berlin on the day before delivery) and was loaded when the forecast was issued, Europe/Berlin offset. 09:00 on the day before delivery when the inputs were complete; an earlier hour means the load values after the end of that hour were missing. Null for baseline runs, runs stored before this was recorded, and runs without any load hour before the cutoff",
+            "title": "Last Load Ts"
+          },
           "run_id": {
             "title": "Run Id",
             "type": "string"
@@ -453,6 +466,19 @@
             "format": "date-time",
             "title": "Issued At",
             "type": "string"
+          },
+          "last_load_ts": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start of the newest hour of actual load (filter 410) the forecast could use: the newest hour that ended by the cutoff (10:00 Europe/Berlin on the day before delivery) and was loaded when the forecast was issued, Europe/Berlin offset. 09:00 on the day before delivery when the inputs were complete; an earlier hour means the load values after the end of that hour were missing. Null for baseline runs, runs stored before this was recorded, and runs without any load hour before the cutoff",
+            "title": "Last Load Ts"
           },
           "model": {
             "title": "Model",
