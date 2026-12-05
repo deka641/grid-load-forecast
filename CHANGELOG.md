@@ -6,6 +6,33 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-05
+
+### Added
+
+- When the newest forecast is older than the day due, the dashboard says so below the headline: it names the days for which no forecast was issued and the day of the newest forecast. Before, a stopped pipeline left the forecast of an earlier day on the page as if it were current, next to a fresh data time.
+- A run that skips the forecast because no load value of the 24 hours before the cutoff is available records a warning (`forecast for <day> skipped: ...`). It reaches `gridload status`, `last_load_run.issues` in `GET /api/v1/status` and the dashboard footer, and leaves the run status `ok`.
+- Forecast runs in `/forecasts` and the last forecast in `/status` carry `last_load_ts`: the start of the newest load hour that had ended by the cutoff and was loaded when the forecast was issued. It is `null` for baseline runs and for runs stored before this version.
+
+### Changed
+
+- After a stall of the load before the cutoff, the degraded notice names the time after which the load values were missing, and the backtest figures beside a forecast with missing inputs say that the backtest assumes complete inputs.
+- The backtest method sentence on the dashboard and in the backtest report states that every hour up to the cutoff is assumed to have been published by noon.
+- The notice on degraded runs stored before 0.1.4 states the consequence directly when a lag or mean other than the previous day's load was missing.
+- The README and the operations guide state that the newest forecast is the current day's only if the pipeline ran the afternoon or evening before.
+- Dashboard design: the faint load curve of the headline ends before the key figure panel instead of running behind it, and is left out between 641 and 1180 px. On wide screens the error spread of the backtest takes a row across both columns, so no empty column remains under the hourly chart. A dot marks the data time in the header and pulses three times after loading (not with reduced motion). The loading headline shows the frame of the key figure panel, the peak figure is set in the text colour on days the baseline is served, focus moves to the section heading when Retry brings a section back, and the error spread table fits a 320 px screen.
+- The Python image builds on a newer `python:3.15-slim-trixie` base image (still Python 3.15.2) with uv 0.13.10, and the API runs on FastAPI 0.165.0 with Pydantic 2.14.4.
+
+### Fixed
+
+- The Python image upgrades OpenSSL to 3.5.10-1~deb13u1 and the web image OpenSSL to 3.5.10-r0 and BusyBox to 1.37.0-r32, which fix CVE-2026-107494, CVE-2026-124709 and CVE-2026-140044 (high) in the base images. The zlib1g upgrade is dropped because the new base image ships the fix.
+- Text that appeared after the page had loaded, such as a notice in bold, could wrap anew once its font face arrived; the page now requests every font face at start.
+- Development dependencies cross-spawn and minimatch are updated for security advisories (they are not part of the served page).
+
+### Known issues
+
+- The Caddy binary in the web image still contains golang.org/x/net with CVE-2026-78661 and go-jose with CVE-2026-116587 (high); no Caddy release with fixed versions is available yet.
+
 ## [0.1.4] - 2026-11-28
 
 ### Added
@@ -148,7 +175,8 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 - Docker Compose stack with Caddy, healthchecks, memory limits, log rotation and non-root containers; local quality gates `make verify-fast` and `make verify` with style and secret scans; production-like check with image scan, and load test; seven-day wait period for new dependency versions.
 - Documentation: tutorial, how-to guides, reference and explanation.
 
-[Unreleased]: https://github.com/deka641/grid-load-forecast/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/deka641/grid-load-forecast/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/deka641/grid-load-forecast/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/deka641/grid-load-forecast/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/deka641/grid-load-forecast/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/deka641/grid-load-forecast/compare/v0.1.1...v0.1.2
