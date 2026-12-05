@@ -103,15 +103,15 @@ docs: ## MkDocs strict build
 smoke: ## Live request against SMARD (not part of verify)
 	$(T) 120 $(UV) python scripts/smoke.py
 
-# Uses Playwright's Chromium (npx --prefix web playwright install chromium) and port 8471.
+# Uses Playwright's Chromium (npx --prefix web playwright install chromium) and port 8532.
 e2e: build ## Browser checks of the production build with fixture data (part of prod-check)
 	$(T) 300 npx --no-install --prefix web playwright test --config web/playwright.config.ts
 
-prod-check: e2e ## Fixture browser checks, then a production-like build on port 8461 with a copy of the local data
+prod-check: e2e ## Fixture browser checks, then a production-like build on port 8531 with a copy of the local data
 	$(T) 900 ./scripts/prod_check.sh
 
 loadtest: ## Parallel dashboard requests against the prod-check stack
-	$(T) 300 $(UV) python scripts/loadtest.py --base http://127.0.0.1:8461 --project grid-load-forecast-check
+	$(T) 300 $(UV) python scripts/loadtest.py --base http://127.0.0.1:8531 --project grid-load-forecast-check
 
 prod-down: ## Stop and remove the prod-check stack
 	docker compose -p grid-load-forecast-check -f compose.yaml -f compose.check.yaml down -v

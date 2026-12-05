@@ -9,4 +9,4 @@ services:
   web:
     restart: "no"
     ports: !override
-      - "127.0.0.1:8460:8080"
+      - "127.0.0.1:8530:8080"

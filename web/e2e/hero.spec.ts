@@ -8,7 +8,7 @@ import type { FixtureOptions } from './mock.ts'
 import { serveDist } from './server.ts'
 
 /** Placement of the forecast peak and the backtest key figures, and what moves when. */
-const PORT = 8471
+const PORT = 8532
 const DIST = resolve(import.meta.dirname, '..', 'dist')
 
 let server: Server

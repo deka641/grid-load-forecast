@@ -2,7 +2,7 @@
 
 Usage::
 
-    uv run python scripts/loadtest.py --base http://127.0.0.1:8461 \
+    uv run python scripts/loadtest.py --base http://127.0.0.1:8531 \
         --project grid-load-forecast-check --clients 10 --duration 60
 
 Simulates dashboard visitors in parallel: each client repeatedly requests the
@@ -208,7 +208,7 @@ async def run(args: argparse.Namespace) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--base", default="http://127.0.0.1:8461")
+    parser.add_argument("--base", default="http://127.0.0.1:8531")
     parser.add_argument("--project", default="grid-load-forecast-check")
     parser.add_argument("--clients", type=int, default=10)
     parser.add_argument("--duration", type=int, default=60)

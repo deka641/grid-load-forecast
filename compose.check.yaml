@@ -25,7 +25,7 @@ services:
     image: grid-load-forecast-web:check
     restart: "no"
     ports: !override
-      - "127.0.0.1:8461:8080"
+      - "127.0.0.1:8531:8080"
     networks:
       backend:
         ipv4_address: 10.46.60.10

@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path'
 import * as fixtures from './fixtures.ts'
 import { CSP, serveDist } from './server.ts'
 
-const PORT = 8471
+const PORT = 8532
 const DIST = resolve(import.meta.dirname, '..', 'dist')
 const SHOTS = process.env.SCREENSHOT_DIR ?? resolve(import.meta.dirname, '..', 'test-results')
 
