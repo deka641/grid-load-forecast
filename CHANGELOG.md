@@ -6,6 +6,10 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 ## [Unreleased]
 
+### Changed
+
+- The live hostname gridload.dekaport.dev has a Cloudflare rate limiting rule: more than 100 requests in 10 seconds from one IP address are blocked for 10 seconds. SECURITY.md and the operations guide say so and name the current place of the setting in the Cloudflare dashboard.
+
 ## [0.1.6] - 2026-12-05
 
 ### Added

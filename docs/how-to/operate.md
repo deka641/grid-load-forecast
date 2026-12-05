@@ -132,4 +132,4 @@ Every request through the tunnel reaches Caddy from the same host address. Caddy
 
 With the `restart: "no"` of `compose.override.example.yaml`, the containers do not come back after a reboot of the host: the site is down until `docker compose up -d` starts the stack again. Rebuilding or recreating the `web` service interrupts the site for a few seconds.
 
-The tunnel does not limit the request rate. Add a rate limiting rule for the hostname in the Cloudflare dashboard (Security, WAF, Rate limiting rules), counted per IP, for example 100 requests in 10 seconds with a block of 10 seconds. Until such a rule exists, only the per-client limits of the API apply.
+The tunnel does not limit the request rate. Add a rate limiting rule for the hostname in the Cloudflare dashboard (Security, Security rules, Rate limiting rules) with the expression `(http.host eq "<hostname>")`, counted per IP, for example 100 requests in 10 seconds with a block of 10 seconds. The free plan allows one such rule per zone. Until such a rule exists, only the per-client limits of the API apply. The live hostname gridload.dekaport.dev has exactly this rule.
