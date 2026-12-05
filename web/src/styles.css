@@ -1,3 +1,78 @@
+/* Metric-matched fallbacks for the self-hosted faces. While a web font loads, text is set in
+   Arial (or one of its metric-compatible stand-ins, Liberation Sans and Arimo, or Helvetica),
+   scaled and given the vertical metrics of the Barlow face it stands in for, so the page does
+   not move when Barlow arrives. One face per file the page loads, weights 600 and 700 on the
+   bold system face, as synthesised bold would change the widths.
+   Source of the numbers: fontTools over the @fontsource 5.3.0 woff2 files and Liberation Sans
+   2 (the same advance widths as Arial). size-adjust is the ratio of the average advance width
+   of Barlow to that of the fallback over a sample of the page's own text. Every Barlow face
+   has 1000 units per em, an hhea ascent of 1000, a descent of 200 and no line gap, and the
+   overrides are those values divided by size-adjust, since the browser scales them by it. */
+@font-face {
+  font-family: 'Barlow Fallback';
+  font-style: normal;
+  font-weight: 400;
+  src:
+    local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans'),
+    local('Arimo'), local('Helvetica');
+  size-adjust: 94.8%;
+  ascent-override: 105.49%;
+  descent-override: 21.1%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Barlow Fallback';
+  font-style: normal;
+  font-weight: 500;
+  src:
+    local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans'),
+    local('Arimo'), local('Helvetica');
+  size-adjust: 95.78%;
+  ascent-override: 104.41%;
+  descent-override: 20.88%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Barlow Fallback';
+  font-style: normal;
+  font-weight: 600;
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+    local('LiberationSans-Bold'), local('Arimo Bold'), local('Helvetica Bold');
+  size-adjust: 91.15%;
+  ascent-override: 109.71%;
+  descent-override: 21.94%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Barlow Semi Condensed Fallback';
+  font-style: normal;
+  font-weight: 600;
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+    local('LiberationSans-Bold'), local('Arimo Bold'), local('Helvetica Bold');
+  size-adjust: 82.36%;
+  ascent-override: 121.41%;
+  descent-override: 24.28%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Barlow Semi Condensed Fallback';
+  font-style: normal;
+  font-weight: 700;
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+    local('LiberationSans-Bold'), local('Arimo Bold'), local('Helvetica Bold');
+  size-adjust: 83.81%;
+  ascent-override: 119.31%;
+  descent-override: 23.86%;
+  line-gap-override: 0%;
+}
+
 /* Design tokens. Light is the default; dark applies by system preference or data-theme.
    Both themes keep the same contrast order against the surface: ink, model, muted, the
    SMARD line, then the baseline line and control borders (at least 3:1), then grid lines. */
@@ -35,8 +110,10 @@
   --gen-other-conventional: #c3c8cf;
   --gen-other-renewable: #bfd98c;
 
-  --font-body: 'Barlow', system-ui, sans-serif;
-  --font-display: 'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif;
+  --font-body: 'Barlow', 'Barlow Fallback', system-ui, sans-serif;
+  --font-display:
+    'Barlow Semi Condensed', 'Barlow Semi Condensed Fallback', 'Barlow', 'Barlow Fallback',
+    system-ui, sans-serif;
   --text-sm: 14px;
   --text-md: 16px;
   --text-lg: 20px;

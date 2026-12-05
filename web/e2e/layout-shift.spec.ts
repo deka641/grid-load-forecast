@@ -245,3 +245,43 @@ for (const scheme of ['light', 'dark'] as const) {
     }
   }
 }
+
+/** Below this the swap from the fallback faces to the web fonts moves the page by a pixel or two. */
+const FONT_LIMIT = 0.02
+
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [390, 320]) {
+    test(`keeps the layout in place when the web fonts arrive late in ${scheme} at ${String(width)} px`, async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({
+        colorScheme: scheme,
+        viewport: { width, height: 900 },
+        deviceScaleFactor: 2,
+        timezoneId: 'Europe/Berlin',
+      })
+      const page = await context.newPage()
+      await recordShifts(page)
+      await mockFixtureApi(page)
+      // Every font file arrives half a second late, after the data: the page is first drawn
+      // in the metric-matched fallback faces and then swaps to Barlow.
+      let delayed = 0
+      await page.route('**/*.woff2', async (route) => {
+        delayed += 1
+        await new Promise((done) => setTimeout(done, 500))
+        await route.continue()
+      })
+      await page.goto(`http://127.0.0.1:${String(PORT)}/`)
+      await loaded(page, 'fresh')
+      await page.evaluate(() => document.fonts.ready)
+      expect(
+        await page.evaluate(() => document.fonts.check('600 1em "Barlow Semi Condensed"')),
+      ).toBe(true)
+      await settle(page)
+      expect(delayed).toBeGreaterThan(0)
+      const { total, recorded } = await totalShift(page)
+      expect(total, JSON.stringify(recorded)).toBeLessThan(FONT_LIMIT)
+      await context.close()
+    })
+  }
+}
