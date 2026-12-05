@@ -12,6 +12,17 @@
 			read_body 10s
 			idle 60s
 		}
+		# The client address of a request through the Cloudflare tunnel is taken
+		# from CF-Connecting-IP, which Cloudflare sets to the visitor's address and
+		# overwrites when a visitor sends one, so the per-client limits of the API
+		# count each visitor. Only private peers are trusted to send it: the only
+		# peers that reach Caddy are the host, through the port published on
+		# 127.0.0.1 (cloudflared connects there and appears as the gateway of the
+		# default network), and the containers of this stack. Any of them can
+		# choose its own key; nobody outside the host can. X-Forwarded-For is not
+		# read, so without CF-Connecting-IP the key is the peer address.
+		trusted_proxies static private_ranges
+		client_ip_headers CF-Connecting-IP
 	}
 }
 
@@ -40,8 +51,13 @@
 	# --limit-concurrency of 256: further requests wait here instead of being
 	# refused by uvicorn. /health and /status have pools of their own, so a
 	# flood of data requests does not hold the connections they need.
+	# Each proxy sends exactly one address in X-Forwarded-For, the client address
+	# from above. Caddy's default would append the peer to an X-Forwarded-For
+	# that cloudflared or a trusted peer sent, and the API takes the right-most
+	# address it does not trust, which would be the peer again.
 	handle /api/v1/health {
 		reverse_proxy api:8000 {
+			header_up X-Forwarded-For {client_ip}
 			transport http {
 				max_conns_per_host 16
 			}
@@ -50,6 +66,7 @@
 
 	handle /api/v1/status {
 		reverse_proxy api:8000 {
+			header_up X-Forwarded-For {client_ip}
 			transport http {
 				max_conns_per_host 16
 			}
@@ -58,6 +75,7 @@
 
 	handle /api/* {
 		reverse_proxy api:8000 {
+			header_up X-Forwarded-For {client_ip}
 			transport http {
 				max_conns_per_host 192
 			}
