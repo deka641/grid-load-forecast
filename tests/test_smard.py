@@ -1,13 +1,15 @@
+import contextlib
 import gzip
 import hashlib
 import json
 import re
+from collections.abc import Callable, Iterator
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx2
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from gridload.config import USER_AGENT
@@ -471,3 +473,178 @@ def test_compressed_size_over_the_limit_is_a_source_error() -> None:
         int(n) for n in re.findall(r"(\d+) bytes (?:received|decoded)", str(caught.value))
     )
     assert decoded <= 10_000 < received
+
+
+# Malformed responses at the source boundary ----------------------------------------------
+
+
+def chunk_with_raw_value(start: int, literal: bytes) -> bytes:
+    """A complete week whose first value is the JSON literal ``literal``, written as is."""
+    body = series_payload(start, full_week(start))
+    first = f"[{start}, 1.0]".encode()
+    assert first in body
+    return body.replace(first, f"[{start}, ".encode() + literal + b"]", 1)
+
+
+DEEP = b"[" * 100_000 + b"]" * 100_000
+END_OF_TIME = 253402214400000  # 9999-12-31 00:00 UTC: the week would end after year 9999
+
+
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    [
+        (chunk_with_raw_value(REGULAR, b"9" * 400), "value out of range at 0"),
+        (chunk_with_raw_value(REGULAR, b"9" * 5000), "not valid JSON: ValueError"),
+        (b'{"series": ' + DEEP + b"}", "not valid JSON: RecursionError"),
+        (b"\xff\xfe\x00", "not valid JSON"),
+    ],
+    ids=["400-digit value", "5000-digit value", "deep nesting", "not UTF-8"],
+)
+def test_malformed_chunk_payloads_are_validation_errors(payload: bytes, message: str) -> None:
+    with pytest.raises(ChunkValidationError, match=message):
+        parse_chunk(LOAD, REGULAR, payload, is_open=False)
+
+
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    [
+        (b'{"timestamps": [99999999999999999999]}', "out of range"),
+        (b'{"timestamps": [-999999999999999999]}', "out of range"),
+        (b'{"timestamps": [' + b"9" * 400 + b"]}", "out of range"),
+        (f'{{"timestamps": [{END_OF_TIME}]}}'.encode(), "out of range"),
+        (b'{"timestamps": ' + DEEP + b"}", "not valid JSON: RecursionError"),
+        (b'{"timestamps": [' + b"9" * 5000 + b"]}", "not valid JSON: ValueError"),
+    ],
+    ids=["far future", "far past", "400 digits", "end after 9999", "deep nesting", "5000 digits"],
+)
+def test_malformed_index_payloads_are_validation_errors(payload: bytes, message: str) -> None:
+    with pytest.raises(ChunkValidationError, match=message):
+        parse_index(payload)
+
+
+def test_corrupt_gzip_body_is_a_validation_error_and_not_retried() -> None:
+    good = gzip.compress(fixture_bytes(chunk_name(LOAD, REGULAR)))
+    corrupt = good[:20] + bytes(b ^ 0xFF for b in good[20:40]) + good[40:]
+    requests: list[str] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request.url.path)
+        return httpx2.Response(200, headers={"Content-Encoding": "gzip"}, content=iter([corrupt]))
+
+    http = httpx2.Client(transport=httpx2.MockTransport(handler))
+    client = SmardClient(http, min_interval=0.0, retries=3)
+    with pytest.raises(ChunkValidationError, match="cannot be decoded"):
+        client.chunk(LOAD, REGULAR)
+    assert len(requests) == 1
+
+
+# Request deadline ------------------------------------------------------------------------
+
+
+def drip_client(
+    clock: FakeClock, wire: bytes, *, gzipped: bool, seconds_per_byte: float
+) -> tuple[httpx2.Client, list[str]]:
+    """A response that delivers one byte at a time, each after ``seconds_per_byte``."""
+    requests: list[str] = []
+
+    def body() -> Iterator[bytes]:
+        for byte in wire:
+            clock.now += seconds_per_byte
+            yield bytes([byte])
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request.url.path)
+        headers = {"Content-Encoding": "gzip"} if gzipped else {}
+        return httpx2.Response(200, headers=headers, content=body())
+
+    return httpx2.Client(transport=httpx2.MockTransport(handler)), requests
+
+
+INDEX_BODY = b'{"timestamps": [1794178800000]}'
+
+
+def test_drip_fed_response_exceeds_the_deadline_and_is_retried_as_transient() -> None:
+    clock = FakeClock()
+    http, requests = drip_client(clock, INDEX_BODY, gzipped=False, seconds_per_byte=5.0)
+    client = SmardClient(http, min_interval=0.0, retries=2, sleep=clock.sleep, clock=clock)
+    with pytest.raises(SourceError, match=r"request deadline of 60 s after 3 attempts") as caught:
+        client.index(LOAD)
+    assert caught.value.transient
+    assert len(requests) == 3
+    assert clock.sleeps == [1.0, 2.0]
+
+
+def test_compressed_drip_that_decodes_to_nothing_is_stopped() -> None:
+    # Empty stored deflate blocks decode to no output: only the raw bytes show progress.
+    wire = gzip.compress(b"")[:10] + b"\x00\x00\x00\xff\xff" * 100
+    clock = FakeClock()
+    http, _ = drip_client(clock, wire, gzipped=True, seconds_per_byte=1.0)
+    client = SmardClient(http, min_interval=0.0, retries=0, sleep=clock.sleep, clock=clock)
+    with pytest.raises(SourceError, match="request deadline") as caught:
+        client.index(LOAD)
+    assert caught.value.transient
+    assert 60.0 < clock.now <= 62.0
+
+
+def test_slow_response_within_the_deadline_is_accepted() -> None:
+    clock = FakeClock()
+    http, _ = drip_client(clock, INDEX_BODY, gzipped=False, seconds_per_byte=1.0)
+    client = SmardClient(http, min_interval=0.0, sleep=clock.sleep, clock=clock)
+    assert client.index(LOAD) == [1794178800000]
+
+
+# Property: the boundary raises nothing but its own validation error ----------------------
+
+JSON = st.recursive(
+    st.none() | st.booleans() | st.integers() | st.floats() | st.text(max_size=5),
+    lambda inner: (
+        st.lists(inner, max_size=4) | st.dictionaries(st.text(max_size=5), inner, max_size=4)
+    ),
+    max_leaves=20,
+)
+VALUE = st.none() | st.booleans() | st.integers() | st.floats() | st.text(max_size=3)
+HUGE = st.integers(10**300, 10**400) | st.integers(-(10**400), -(10**300))
+BOUNDARY = settings(max_examples=50, deadline=None)
+
+
+def assert_contained(call: Callable[[], object]) -> None:
+    """Run ``call``; it may succeed or raise ChunkValidationError, nothing else."""
+    with contextlib.suppress(ChunkValidationError):
+        call()
+
+
+@BOUNDARY
+@given(st.binary(max_size=200))
+def test_arbitrary_bytes_never_escape_the_boundary(payload: bytes) -> None:
+    assert_contained(lambda: parse_index(payload))
+    assert_contained(lambda: parse_chunk(LOAD, REGULAR, payload, is_open=True))
+
+
+@BOUNDARY
+@given(JSON)
+def test_arbitrary_json_never_escapes_the_boundary(data: object) -> None:
+    for wrapped in (data, {"timestamps": data}, {"series": data}):
+        payload = json.dumps(wrapped).encode()
+        assert_contained(lambda: parse_index(payload))  # noqa: B023
+        assert_contained(lambda: parse_chunk(LOAD, REGULAR, payload, is_open=False))  # noqa: B023
+
+
+@BOUNDARY
+@given(st.lists(st.integers(), min_size=1, max_size=5, unique=True))
+def test_arbitrary_index_timestamps_never_escape_the_boundary(stamps: list[int]) -> None:
+    payload = json.dumps({"timestamps": sorted(stamps)}).encode()
+    assert_contained(lambda: parse_index(payload))
+
+
+@BOUNDARY
+@given(st.lists(st.tuples(st.integers(0, 671), VALUE | HUGE), max_size=5))
+def test_arbitrary_values_in_a_full_week_never_escape_the_boundary(
+    changes: list[tuple[int, object]],
+) -> None:
+    rows: list[list[object]] = [
+        [REGULAR + i * QUARTER_HOUR_MS, 1.0] for i in range(len(full_week(REGULAR)))
+    ]
+    for i, value in changes:
+        rows[i][1] = value
+    payload = json.dumps({"series": rows}).encode()
+    assert_contained(lambda: parse_chunk(LOAD, REGULAR, payload, is_open=False))

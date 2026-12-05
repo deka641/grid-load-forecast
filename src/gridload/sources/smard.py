@@ -3,10 +3,10 @@
 SMARD publishes each series in weekly chunks that start on Monday 00:00
 Europe/Berlin. An index file lists the chunk start timestamps; each chunk file
 holds ``[epoch_ms_utc, value | null]`` pairs. The backend is not a documented
-API, so every response is validated strictly: a malformed, empty or truncated
-chunk, or one with irregular timestamps, raises :class:`ChunkValidationError`
-and is never treated as "no data". Missing values (``null``) are allowed and
-reported as gaps by the caller.
+API, so every response is validated strictly: a malformed, empty, truncated or
+undecodable response, or a chunk with irregular or out of range timestamps or
+values, raises :class:`ChunkValidationError` and is never treated as "no data".
+Missing values (``null``) are allowed and reported as gaps by the caller.
 """
 
 import hashlib
@@ -14,10 +14,10 @@ import itertools
 import json
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import httpx2
 import polars as pl
@@ -36,6 +36,16 @@ RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 # had 14,777 to 16,606 bytes, the index files 5,994 to 8,738 bytes. SMARD sent
 # all of them without compression. The limit is about 20 times the largest.
 MAX_RESPONSE_BYTES = 350_000
+# Wall clock limit for one request attempt, from sending it to the last body byte.
+# The per read timeout of 30 s does not bound a body that arrives a byte at a time.
+# The largest measured body (16.9 kB, see above) arrives in well under a second;
+# 60 s leaves room for one read that waits close to its full 30 s and still ends
+# a drip early. The limit is checked whenever bytes arrive, so an attempt can run
+# over it by one read (30 s). An attempt over the limit counts as transient and is
+# retried, so one request takes at most 5 attempts of 90 s plus 15 s of backoff
+# (about 8 min), and five consecutive failed requests stop the run after about
+# 40 min, well inside the 3 h cap, so the run still publishes.
+REQUEST_DEADLINE_SECONDS = 60.0
 
 
 class SourceError(RuntimeError):
@@ -71,20 +81,28 @@ def ms_to_datetime(ms: int) -> datetime:
     return datetime.fromtimestamp(ms / 1000, UTC)
 
 
+class _DeadlineExceededError(Exception):
+    """One request attempt took longer than the wall clock limit."""
+
+
 def chunk_end_ms(chunk_ts: int) -> int:
     """Return the exclusive end of the weekly chunk starting at ``chunk_ts``.
 
     The chunk covers seven local calendar days, so it is 167 hours long in the
     week of the spring clock change and 169 hours in the autumn week.
     """
-    start_local = ms_to_datetime(chunk_ts).astimezone(BERLIN)
+    try:
+        start_local = ms_to_datetime(chunk_ts).astimezone(BERLIN)
+        end_naive = start_local.replace(tzinfo=None) + timedelta(days=7)
+        end_ms = int(end_naive.replace(tzinfo=BERLIN).astimezone(UTC).timestamp() * 1000)
+    except (OverflowError, OSError, ValueError) as exc:
+        # Python reports a timestamp outside the datetime range in several ways.
+        raise ChunkValidationError(f"chunk timestamp {chunk_ts} is out of range: {exc}") from exc
     if (start_local.weekday(), start_local.hour, start_local.minute) != (0, 0, 0):
         raise ChunkValidationError(
             f"chunk {chunk_ts} does not start on Monday 00:00 Europe/Berlin: {start_local}"
         )
-    end_naive = start_local.replace(tzinfo=None) + timedelta(days=7)
-    end_local = end_naive.replace(tzinfo=BERLIN)
-    return int(end_local.astimezone(UTC).timestamp() * 1000)
+    return end_ms
 
 
 def parse_index(payload: bytes) -> list[int]:
@@ -141,7 +159,12 @@ def parse_chunk(series: Series, chunk_ts: int, payload: bytes, *, is_open: bool)
         if value is not None:
             if isinstance(value, bool) or not isinstance(value, int | float):
                 raise ChunkValidationError(f"{series.key} chunk {chunk_ts}: bad value at {i}")
-            value = float(value)
+            try:
+                value = float(value)
+            except OverflowError as exc:
+                raise ChunkValidationError(
+                    f"{series.key} chunk {chunk_ts}: value out of range at {i}"
+                ) from exc
             if not math.isfinite(value):
                 raise ChunkValidationError(f"{series.key} chunk {chunk_ts}: non-finite at {i}")
             if series.non_negative and value < 0:
@@ -166,8 +189,10 @@ def _load_json(payload: bytes) -> Any:
         raise ChunkValidationError("empty response body")
     try:
         return json.loads(payload)
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise ChunkValidationError(f"response is not valid JSON: {exc}") from exc
+    except (ValueError, RecursionError) as exc:
+        # ValueError covers broken JSON, bytes that are not UTF-8 and integers
+        # longer than Python's digit limit; RecursionError very deep nesting.
+        raise ChunkValidationError(f"response is not valid JSON: {type(exc).__name__}") from exc
 
 
 def _retry_after(value: str | None, cap: float = 60.0) -> float:
@@ -245,15 +270,24 @@ class SmardClient:
         while True:
             retry_after = 0.0
             self._throttle()
+            ends_at = self._clock() + REQUEST_DEADLINE_SECONDS
             try:
                 with self._client.stream("GET", url) as response:
                     if response.status_code == 200:
+                        raw = cast(httpx2.SyncByteStream, response.stream)
+                        response.stream = _DeadlineStream(raw, self._clock, ends_at)
                         return self._read_body(url, response)
                     error: str = f"HTTP {response.status_code}"
                     if response.status_code not in RETRY_STATUS:
                         raise SourceError(f"{url}: {error}")
                     retry_after = _retry_after(response.headers.get("Retry-After"))
-            except httpx2.TransportError as exc:
+            except httpx2.DecodingError as exc:
+                # A body that does not decode (a corrupt gzip stream) is a broken
+                # file, like broken JSON; the next attempt would get the same file.
+                raise ChunkValidationError(
+                    f"{url}: response body cannot be decoded: {exc}"
+                ) from exc
+            except (httpx2.TransportError, _DeadlineExceededError) as exc:
                 error = f"{type(exc).__name__}: {exc}"
             if attempt >= self._retries:
                 raise SourceError(f"{url}: {error} after {attempt + 1} attempts", transient=True)
@@ -282,6 +316,37 @@ class SmardClient:
             raise SourceError(
                 f"{url}: response larger than the limit of {self._max_bytes} bytes "
                 f"(stopped after {received} bytes received, {decoded} bytes decoded)"
+            )
+
+
+class _DeadlineStream(httpx2.SyncByteStream):
+    """Pass the raw body through and stop once the request deadline has passed.
+
+    The check runs on the bytes as received, before decoding, so a compressed
+    body that decodes to nothing for a long time is stopped as well.
+    """
+
+    def __init__(
+        self, inner: httpx2.SyncByteStream, clock: Callable[[], float], ends_at: float
+    ) -> None:
+        self._inner = inner
+        self._clock = clock
+        self._ends_at = ends_at
+
+    def __iter__(self) -> Iterator[bytes]:
+        self._check()
+        for piece in self._inner:
+            self._check()
+            yield piece
+
+    def close(self) -> None:
+        self._inner.close()
+
+    def _check(self) -> None:
+        if self._clock() > self._ends_at:
+            raise _DeadlineExceededError(
+                f"response not complete within the request deadline of "
+                f"{REQUEST_DEADLINE_SECONDS:.0f} s"
             )
 
 

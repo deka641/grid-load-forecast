@@ -119,6 +119,45 @@ def test_prices_can_be_switched_off(tmp_path: Path, fake: FakeSmard) -> None:
         con.close()
 
 
+def test_malformed_responses_are_chunk_errors_and_the_run_still_publishes(
+    settings: Settings, fake: FakeSmard
+) -> None:
+    # A deeply nested body in the newest grid load forecast chunk and an out of
+    # range timestamp in the lignite index; both series come early in the catalogue.
+    tso = BY_KEY["load_forecast_tso"]
+    newest = recorded_chunks(tso)[-1]
+    fake.override(chunk_name(tso, newest), b'{"series": ' + b"[" * 100_000 + b"]" * 100_000 + b"}")
+    fake.use_index(BY_KEY["gen_lignite"], [99999999999999999999])
+
+    result = jobs.load(settings, mode="backfill", client_factory=lambda _s: fake.client())
+
+    # The broken chunk ended recently, so the run is failed by the recency rule.
+    assert result.status == "failed"
+    assert len(result.errors) == 2
+    assert result.errors[0] == "load_forecast_tso: response is not valid JSON: RecursionError"
+    assert result.errors[1].startswith(
+        "gen_lignite: index: chunk timestamp 99999999999999999999 is out of range"
+    )
+    report = jobs.status(settings)
+    assert [(e["series"], e["message"][:30]) for e in report["errors_last_run"]] == [
+        ("load_forecast_tso", "response is not valid JSON: Re"),
+        ("gen_lignite", "index: chunk timestamp 9999999"),
+    ]
+    con = duckdb.connect(str(settings.serving_path), read_only=True)
+    try:
+        loaded = dict(
+            con.execute("SELECT series_key, count(*) FROM observations GROUP BY 1").fetchall()
+        )
+    finally:
+        con.close()
+    # Every later series is loaded and published; the earlier chunks of the
+    # forecast series are kept.
+    assert {s.key for s in CATALOG} - set(loaded) == {"gen_lignite"}
+    assert loaded["gen_gas"] > 0
+    assert loaded["price_day_ahead"] > 0
+    assert loaded["load_forecast_tso"] > 0
+
+
 def test_running_heartbeat_is_throttled(settings: Settings) -> None:
     beat = jobs._Beat(settings, interval=3600)
     beat()
