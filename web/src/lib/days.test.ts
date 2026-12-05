@@ -91,13 +91,15 @@ describe('days', () => {
   })
 
   it('puts a run of days into words', () => {
-    expect(daysPhrase('2026-12-02', '2026-12-02')).toBe('Wed 2 Dec 2026')
-    expect(daysPhrase('2026-12-02', '2026-12-03')).toBe('Wed 2 Dec 2026 and Thu 3 Dec 2026')
+    expect(daysPhrase('2026-12-02', '2026-12-02')).toBe('Wed\u00a02\u00a0Dec\u00a02026')
+    expect(daysPhrase('2026-12-02', '2026-12-03')).toBe(
+      'Wed\u00a02\u00a0Dec\u00a02026 and Thu\u00a03\u00a0Dec\u00a02026',
+    )
     expect(daysPhrase('2026-12-02', '2026-12-05')).toBe(
-      'the 4 days from Wed 2 Dec 2026 to Sat 5 Dec 2026',
+      'the 4 days from Wed\u00a02\u00a0Dec\u00a02026 to Sat\u00a05\u00a0Dec\u00a02026',
     )
     expect(daysPhrase('2026-10-24', '2026-10-26')).toBe(
-      'the 3 days from Sat 24 Oct 2026 to Mon 26 Oct 2026',
+      'the 3 days from Sat\u00a024\u00a0Oct\u00a02026 to Mon\u00a026\u00a0Oct\u00a02026',
     )
   })
 })

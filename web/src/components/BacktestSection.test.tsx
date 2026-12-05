@@ -214,9 +214,13 @@ describe('Backtest error spread', () => {
         .getAllByRole('cell')
         .map((c) => c.textContent)
     expect(cells('Bias \\(MW\\)')).toEqual(['+35', '+3', '+201'])
-    expect(cells('95 % of hours within')).toEqual(['4.13', '7.53', '5.53'])
+    expect(cells('95\u00a0% of hours within')).toEqual(['4.13', '7.53', '5.53'])
     expect(cells('Largest miss')).toEqual(['11.31', '30.29', '11.26'])
-    expect(cells('Hours more than 5 % off')).toEqual(['18.3 %', '40.2 %', '29.7 %'])
+    expect(cells('Hours more than 5\u00a0% off')).toEqual([
+      '18.3\u00a0%',
+      '40.2\u00a0%',
+      '29.7\u00a0%',
+    ])
     expect(
       screen.getByText(/^In 19 hours out of 20 the LightGBM model was within 4\.13 GW/),
     ).toBeInTheDocument()

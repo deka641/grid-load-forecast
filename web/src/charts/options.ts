@@ -550,7 +550,9 @@ export function mapeByHourOption(backtest: BacktestMetrics, palette: Palette) {
             return {
               label: r.short,
               value:
-                value === null || value === undefined ? NOT_AVAILABLE : `${value.toFixed(1)} %`,
+                value === null || value === undefined
+                  ? NOT_AVAILABLE
+                  : `${value.toFixed(1)}\u00a0%`,
               swatch: r.key,
             }
           }),

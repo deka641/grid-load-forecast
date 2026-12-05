@@ -27,7 +27,7 @@ describe('missingInputs', () => {
       'the load of the last hour before the cutoff (09:00 to 10:00 on the day before)',
       'for some hours, the load of the same hour one, two, seven and 14 days earlier',
       'the mean load of the 24 and 168 hours before the cutoff',
-      'more than 10 % of the load values of the 168 hours before the cutoff',
+      'more than 10\u00a0% of the load values of the 168 hours before the cutoff',
     ])
   })
 
@@ -93,15 +93,25 @@ describe('loadMissingAfter', () => {
     )
 
   it('names the end of the newest load hour after a stall', () => {
-    expect(after('2026-11-20T01:00:00+01:00')).toBe('02:00 (UTC+1) on Fri 20 Nov 2026')
+    expect(after('2026-11-20T01:00:00+01:00')).toBe(
+      '02:00 (UTC+1) on Fri\u00a020\u00a0Nov\u00a02026',
+    )
     // The newest hour can lie on an earlier day.
-    expect(after('2026-11-19T23:00:00+01:00')).toBe('00:00 (UTC+1) on Fri 20 Nov 2026')
+    expect(after('2026-11-19T23:00:00+01:00')).toBe(
+      '00:00 (UTC+1) on Fri\u00a020\u00a0Nov\u00a02026',
+    )
   })
 
   it('follows the clock changes', () => {
-    expect(after('2026-03-29T01:00:00+01:00')).toBe('03:00 (UTC+2) on Sun 29 Mar 2026')
-    expect(after('2026-10-25T01:00:00+02:00')).toBe('02:00 (UTC+2) on Sun 25 Oct 2026')
-    expect(after('2026-10-25T02:00:00+02:00')).toBe('02:00 (UTC+1) on Sun 25 Oct 2026')
+    expect(after('2026-03-29T01:00:00+01:00')).toBe(
+      '03:00 (UTC+2) on Sun\u00a029\u00a0Mar\u00a02026',
+    )
+    expect(after('2026-10-25T01:00:00+02:00')).toBe(
+      '02:00 (UTC+2) on Sun\u00a025\u00a0Oct\u00a02026',
+    )
+    expect(after('2026-10-25T02:00:00+02:00')).toBe(
+      '02:00 (UTC+1) on Sun\u00a025\u00a0Oct\u00a02026',
+    )
   })
 
   it('names nothing when the hour before the cutoff was present', () => {

@@ -136,7 +136,9 @@ describe('Dashboard with data', () => {
     const select = screen.getByLabelText('Delivery day')
     fireEvent.change(select, { target: { value: '2026-10-25' } })
     expect(await screen.findByText(/02:00 appears twice/)).toHaveTextContent('25 hours')
-    const hidden = screen.getByRole('table', { name: /Hourly load for Sun 25 Oct 2026/ })
+    const hidden = screen.getByRole('table', {
+      name: /Hourly load for Sun\u00a025\u00a0Oct\u00a02026/,
+    })
     expect(within(hidden).getByText('02:00 (UTC+2)')).toBeInTheDocument()
     expect(within(hidden).getByText('02:00 (UTC+1)')).toBeInTheDocument()
 

@@ -56,7 +56,7 @@ export function missingInputs(checks: readonly string[] | null | undefined): str
     phrases.push(`the mean load of the ${hours} hours before the cutoff`)
   }
   if (failed.has('coverage_168h')) {
-    phrases.push('more than 10 % of the load values of the 168 hours before the cutoff')
+    phrases.push('more than 10\u00a0% of the load values of the 168 hours before the cutoff')
   }
   if ([...failed].some((check) => !KNOWN.has(check))) {
     phrases.push(phrases.length === 0 ? 'some of its input data' : 'other input data')

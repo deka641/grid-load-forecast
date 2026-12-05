@@ -121,7 +121,7 @@ describe('Page layout', () => {
         .getAllByRole('definition')
         .map((d) => d.textContent)
       // The same values as the overall MAPE column of the backtest table.
-      expect(values).toEqual(['2.4 %', '5.9 %', 'n/a'])
+      expect(values).toEqual(['2.4\u00a0%', '5.9\u00a0%', 'n/a'])
     }
     expect(calls.filter((u) => u.pathname === '/api/v1/backtest/metrics')).toHaveLength(1)
   })
