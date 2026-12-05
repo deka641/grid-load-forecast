@@ -37,6 +37,66 @@ select_data_dir() {
         echo "snapshot: $DATA_DIR/serving.duckdb (no live stack running)"
     fi
 }
+
+# Known vulnerabilities in the images: HIGH and CRITICAL findings with a fixed version
+# fail the check unless .trivyignore accepts them; findings without a fix are counted.
+# Trivy gets no Docker socket: each image is exported with docker save and scanned as a
+# read-only tar in a container without network. Only the database update has network.
+# Scanner image pin, updated by hand (Dependabot does not read this script).
+TRIVY=aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+TRIVY_RUN=(docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges
+           -v grid-load-forecast-trivy-cache:/root/.cache)
+scan_images() {
+    "${TRIVY_RUN[@]}" "$TRIVY" image --quiet --download-db-only \
+        || fail "Trivy database update failed"
+    local image found=0
+    [[ -f .trivyignore ]] || fail ".trivyignore missing: run the check from the repository root"
+    for image in "$@"; do
+        echo "trivy: $image"
+        rm -f -- "$tmp/image.tar"
+        docker save "$image" -o "$tmp/image.tar" && chmod 644 "$tmp/image.tar" || fail "docker save $image failed"
+        "${TRIVY_RUN[@]}" --network none -v "$tmp/image.tar:/scan/image.tar:ro" \
+            -v "$(realpath .trivyignore):/scan/.trivyignore:ro" \
+            "$TRIVY" image --quiet --skip-db-update --skip-java-db-update --offline-scan \
+            --scanners vuln --severity HIGH,CRITICAL --ignorefile /scan/.trivyignore --show-suppressed \
+            --format json --exit-code 0 --input /scan/image.tar >"$tmp/scan.json" \
+            || fail "Trivy failed on $image"
+        rm -f -- "$tmp/image.tar"
+        python3 -I - "$tmp/scan.json" <<'PY' || found=1
+import collections, json, sys
+
+results = json.load(open(sys.argv[1])).get("Results") or []
+fixable, unfixed, accepted = [], collections.Counter(), []
+for result in results:
+    for v in result.get("Vulnerabilities") or []:
+        if v.get("FixedVersion"):
+            fixable.append(v)
+        else:
+            unfixed[v["Severity"]] += 1
+    for m in result.get("ExperimentalModifiedFindings") or []:
+        f = m.get("Finding", {})
+        accepted.append(f"{f.get('VulnerabilityID')} {f.get('PkgName')} ({m.get('Source', '').rsplit('/', 1)[-1]})")
+for v in fixable:
+    print(f"  FIXABLE {v['Severity']:8} {v['VulnerabilityID']:20} {v['PkgName']} "
+          f"{v['InstalledVersion']} -> {v['FixedVersion']}")
+for line in sorted(set(accepted)):
+    print(f"  accepted {line}")
+counts = ", ".join(f"{unfixed[s]} {s}" for s in ("CRITICAL", "HIGH") if unfixed[s]) or "none"
+print(f"  {len(fixable)} fixable, {len(set(accepted))} accepted, without a fix: {counts}")
+sys.exit(1 if fixable else 0)
+PY
+    done
+    ((found == 0)) || fail "HIGH or CRITICAL vulnerabilities with a fix that .trivyignore does not accept"
+}
+PROD_CHECK_SCAN_IMAGES=(grid-load-forecast-python:check grid-load-forecast-web:check)
+# PROD_CHECK_SCAN_ONLY=1 only scans the images given as arguments (default: the check images).
+if [[ ${PROD_CHECK_SCAN_ONLY:-} == 1 ]]; then
+    (($# > 0)) && PROD_CHECK_SCAN_IMAGES=("$@")
+    scan_images "${PROD_CHECK_SCAN_IMAGES[@]}"
+    echo "prod-check: image scan passed"
+    exit 0
+fi
+
 select_data_dir
 [[ ${PROD_CHECK_SELECT_ONLY:-} == 1 ]] && { ls -l "$DATA_DIR/serving.duckdb"; exit 0; }
 
@@ -52,17 +112,7 @@ docker run --rm -v "${PROJECT}_gridload-data:/data" -v "$(realpath "$DATA_DIR"):
     sh -c 'cp -p /src/serving.duckdb /data/ && chown -R 10001 /data'
 "${COMPOSE[@]}" up -d
 
-# Known vulnerabilities in the built images: critical findings with a fix block the
-# release, high findings are listed for the record.
-# Scanner image pin, updated by hand (Dependabot does not read this script).
-TRIVY=aquasec/trivy:0.68.1@sha256:a93fd67162843c0f749002af9245fe9a2e5edc41445bd71d3949c803e95ef05b
-for image in grid-load-forecast-python:check grid-load-forecast-web:check; do
-    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v grid-load-forecast-trivy-cache:/root/.cache \
-        "$TRIVY" image --quiet --severity HIGH --ignore-unfixed --exit-code 0 "$image"
-    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v grid-load-forecast-trivy-cache:/root/.cache \
-        "$TRIVY" image --quiet --severity CRITICAL --ignore-unfixed --exit-code 1 "$image" \
-        || fail "Trivy failed or found critical vulnerabilities with a fix in $image"
-done
+scan_images "${PROD_CHECK_SCAN_IMAGES[@]}"
 
 for _ in $(seq 1 60); do
     state=$("${COMPOSE[@]}" ps --format '{{.Service}}={{.Health}}' | sort | tr '\n' ' ')

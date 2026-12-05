@@ -1,0 +1,14 @@
+# Accepted Trivy findings, read by scripts/prod_check.sh (make prod-check).
+# Each entry names the reason and a review date; exp: makes the entry lapse on that
+# date, so the check fails again until the finding is fixed or reviewed anew.
+
+# Caddy in the web image (caddy:2.11 Alpine, Caddy v2.11.9) bundles golang.org/x/net
+# with CVE-2026-78661. No Caddy release beyond v2.11.9 ships a fixed version as of
+# 2026-12-05. Review by 2027-01-05: update Caddy when a release has the fix.
+CVE-2026-78661 exp:2027-01-05
+
+# Caddy in the web image (Caddy v2.11.9) bundles go-jose with CVE-2026-116587. No Caddy
+# release beyond v2.11.9 ships a fixed version as of 2026-12-05. The Trivy database of
+# that day lists no fixed version yet, so the finding is reported as unfixed; the entry
+# keeps the decision on record. Review by 2027-01-05: update Caddy when a release has the fix.
+CVE-2026-116587 exp:2027-01-05
