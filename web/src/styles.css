@@ -1387,6 +1387,7 @@ main {
 }
 
 .chart-stats {
+  max-width: 76ch;
   margin-top: 8px;
   font-size: var(--text-sm);
 }
