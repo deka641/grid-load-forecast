@@ -1278,6 +1278,7 @@ main {
     grid-column: 1;
   }
 
+  /* 8px, the top margin of the table beside it, so the text starts level with the table. */
   .spread-block > .spread-text {
     grid-column: 2;
     grid-row: 2;
@@ -1569,7 +1570,7 @@ tr.narrow-only {
 /* Floors just below the usual height of each section's content while it loads. The
    forecast blocks have the size of the final content, so that section needs no floor. */
 .loading-backtest {
-  min-height: 800px;
+  min-height: 820px;
 }
 
 .loading-context {
