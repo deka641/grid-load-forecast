@@ -14,7 +14,7 @@ from gridload.pipeline import db, snapshot
 from gridload.pipeline.db import connect, migrate
 from gridload.pipeline.ingest import Ingestor
 from gridload.series import BY_KEY, CATALOG, Series, select
-from gridload.sources.smard import SmardClient, chunk_end_ms
+from gridload.sources.smard import MAX_RESPONSE_BYTES, SmardClient, chunk_end_ms
 from tests.fake_smard import (
     FIXTURE_NOW,
     FakeSmard,
@@ -182,6 +182,7 @@ def test_newest_chunk_grows_without_duplicates(
         (b'{"series": []}', 200, "empty series"),
         (b"gateway timeout", 504, "HTTP 504"),
         (b"not found", 404, "HTTP 404"),
+        (b"0" * (MAX_RESPONSE_BYTES + 1), 200, "response larger than the limit"),
     ],
 )
 def test_bad_chunk_is_logged_and_never_stored_as_no_data(
