@@ -2,8 +2,9 @@
 # Back up the data volume of the live stack (project grid-load-forecast) into
 # data/backups/<UTC timestamp>/. The pipeline service is stopped for the copy, so the
 # warehouse is not written meanwhile, and started again afterwards, also when the
-# backup fails. The API and the web container keep serving. A run in progress is
-# never interrupted: the script refuses to start while the heartbeat reports one.
+# backup fails. The API and the web container keep serving. The script refuses to
+# start while the heartbeat reports a run in progress. A command started by hand with
+# docker compose exec (gridload backtest writes no heartbeat) is stopped with the service.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,10 +17,11 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 docker volume inspect "$VOLUME" >/dev/null 2>&1 || fail "volume $VOLUME not found"
 
+running=$("${COMPOSE[@]}" ps --status running -q pipeline) || fail "docker compose ps failed"
 was_running=false
-if [[ -n $("${COMPOSE[@]}" ps --status running -q pipeline 2>/dev/null) ]]; then
+if [[ -n $running ]]; then
     was_running=true
-    # A run writes a running heartbeat at least every few minutes; the healthcheck
+    # A run writes a running heartbeat as it makes progress; the healthcheck
     # treats one younger than 15 minutes as a run in progress, and so does this guard.
     # A running heartbeat older than that is left over from a run that was stopped.
     if ! "${COMPOSE[@]}" exec -T pipeline python -I -c '
