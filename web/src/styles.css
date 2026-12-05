@@ -355,6 +355,7 @@ main {
   margin-right: 8px;
   border-radius: 50%;
   background: var(--color-tso);
+  /* Lifts the dot from the baseline to the middle of the lower-case letters beside it. */
   vertical-align: 0.05em;
 }
 
@@ -579,9 +580,12 @@ main {
   pointer-events: none;
 }
 
-/* Between the peak figure and the key figure panel, a faint day of load over a dotted base
-   line: the curve of the page mark, drawn large in the model colour. It ends where the panel
-   begins, so the opaque panel does not cover it. */
+/* A faint day of load over a dotted base line, the curve of the page mark drawn large in the
+   model colour. Its low left end runs behind the right part of the peak figure, and it ends
+   24px before the key figure panel, so the opaque panel does not cover it. 448px is the
+   measured width of that panel from 1181px up, where it takes the width of its content. Where
+   40% of the section is less, the curve keeps a little more room and the gap to the panel
+   narrows, to 10px at 1181px. */
 .section-title.eyebrow:has(+ .forecast-hero:not(.skeleton-hero))::before {
   content: '';
   position: absolute;
