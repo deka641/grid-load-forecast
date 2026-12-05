@@ -40,7 +40,8 @@ interface Sample {
  * composed as the browser paints it: the page colour, the two radial pools of the body
  * (read from its computed background, each fading linearly from its colour at the centre to
  * none at its last stop), the radial glow behind the hero, and the load curve over the
- * hero, which counts at full tint over its whole box although its mask draws only a line.
+ * hero, which counts at full tint over its whole box although its mask draws only a line and
+ * a body that fades out below it.
  */
 function bodyTextContrasts(page: Page): Promise<{ samples: Sample[]; range: number }> {
   return page.evaluate(() => {
