@@ -1442,6 +1442,18 @@ tr.narrow-only {
   }
 }
 
+/* On the narrowest phones the values get the size of the labels, so the table fits. */
+@media (max-width: 360px) {
+  .spread th,
+  .spread td {
+    padding: 8px 4px;
+  }
+
+  .spread tbody td {
+    font-size: var(--text-sm);
+  }
+}
+
 .notice {
   margin-top: 16px;
   padding: 12px 16px;
