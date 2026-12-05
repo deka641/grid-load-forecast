@@ -6,6 +6,10 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 ## [Unreleased]
 
+### Added
+
+- `make backup` copies the data volume of the live stack into `data/backups/<UTC timestamp>/`. It stops the pipeline service for the copy and starts it again afterwards, also when the copy fails, and refuses while a run is in progress. The operations guide describes how to restore a backup.
+
 ### Changed
 
 - `make prod-check` takes the serving snapshot from the running API container of the live stack when `GRIDLOAD_DATA_DIR` is not set, so the browser checks run on current data. Without a live stack it uses `data/serving.duckdb` and fails if that file is older than 7 days.

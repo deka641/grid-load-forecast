@@ -56,6 +56,8 @@ docker compose up -d --build
 
 On the first start the pipeline loads the full history (a run on 21 November 2026: 75 minutes for 8,973 weekly chunks; the time depends on SMARD and the network), then issues the forecast if it is already past 12:00 in Germany (otherwise with the first hourly run after noon) and computes the backtest. Open [http://127.0.0.1:8530](http://127.0.0.1:8530). The [tutorial](docs/tutorials/run-locally.md) walks through it.
 
+`make backup` copies the data volume into `data/backups/`; the [operations guide](docs/how-to/operate.md) describes the backup and how to restore it.
+
 ## Development
 
 ```bash

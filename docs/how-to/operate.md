@@ -61,6 +61,32 @@ The command needs the warehouse exclusively; if the hourly run is active, wait u
 
 A run stored before schema version 2 has no error distribution. The pipeline treats such a run as due and recomputes the backtest with its first run after the update (at most one attempt a day, like the weekly refresh); until then the dashboard says that the spread follows with the next backtest. This command fills the distribution at once.
 
+## Back up the data
+
+```bash
+make backup
+```
+
+The command copies every file of the data volume (`grid-load-forecast_gridload-data`) into `data/backups/<UTC timestamp>/` and prints the path and the size of each file; on 5 December 2026 that was 576 MiB, 554 MiB of it `warehouse.duckdb`. It stops the pipeline service for the copy, so that no run writes the warehouse meanwhile, and starts it again afterwards, also when the copy fails; the API and the dashboard keep serving. If the heartbeat reports a run in progress, the command refuses and changes nothing: try again once `gridload status` shows the run finished. The restarted pipeline begins with a run of its own, as after every start. A failed backup leaves no directory behind, so every directory in `data/backups/` is complete. The backups stay on the same disk as the volume; copy them elsewhere to survive the loss of that disk.
+
+## Restore a backup
+
+A backup restores into the same version of the stack or a newer one. On start the pipeline applies the migrations the backup lacks, always forward; an older version would run on a schema it does not know (`schema_version` in `/api/v1/status` shows the version in use). The restore replaces every file in the volume, including any `.wal` file of the current warehouse, so run `make backup` first if the current state may still be needed.
+
+```bash
+docker compose stop
+docker run --rm --network none --user 0 \
+    -v grid-load-forecast_gridload-data:/data \
+    -v "$PWD/data/backups/<timestamp>:/backup:ro" \
+    grid-load-forecast-python:local \
+    sh -c 'find /data -mindepth 1 -delete && cp -a /backup/. /data/ && chown -R 10001 /data'
+docker compose start
+docker compose ps                              # all three services healthy
+curl -s http://127.0.0.1:8530/api/v1/status    # snapshot_created_at and last_forecast of the backup
+```
+
+The API serves the restored snapshot at once. The pipeline starts with a run that loads everything SMARD published since the backup was taken. Forecasts for delivery days that passed in between are not issued later (see [Keep the pipeline running before a delivery day](#keep-the-pipeline-running-before-a-delivery-day)).
+
 ## Undo schema version 3
 
 Schema version 3 allows `load_log.series_key` to be NULL, for errors of a run that belong to no series (a failed follow-up step, a source that stopped answering). It adds no column, so the code before it keeps working on a migrated warehouse: it reads the schema version as current and writes the same rows as before. To return a warehouse to version 2, stop the stack, keep a copy of `warehouse.duckdb`, and run:
