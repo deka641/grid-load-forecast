@@ -6,6 +6,8 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-05
+
 ### Added
 
 - `GET /api/v1/forecasts` carries `day_type`: the day type of the delivery day in the calendar of the model and the backtest (`workday`, `saturday`, or `sunday_holiday` for Sundays and nationwide public holidays), the values of the backtest scope `day_type`. It is nullable; a client should read `null` or a missing field as unknown.
@@ -203,7 +205,8 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 - Docker Compose stack with Caddy, healthchecks, memory limits, log rotation and non-root containers; local quality gates `make verify-fast` and `make verify` with style and secret scans; production-like check with image scan, and load test; seven-day wait period for new dependency versions.
 - Documentation: tutorial, how-to guides, reference and explanation.
 
-[Unreleased]: https://github.com/deka641/grid-load-forecast/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/deka641/grid-load-forecast/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/deka641/grid-load-forecast/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/deka641/grid-load-forecast/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/deka641/grid-load-forecast/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/deka641/grid-load-forecast/compare/v0.1.2...v0.1.3

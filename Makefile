@@ -104,7 +104,7 @@ smoke: ## Live request against SMARD (not part of verify)
 	$(T) 120 $(UV) python scripts/smoke.py
 
 # Uses Playwright's Chromium (npx --prefix web playwright install chromium) and port 8532.
-# 131 cases took 272 s on 5 December 2026; the limit of the e2e target only stops a hung run.
+# 132 cases took 272 s on 5 December 2026; the limit of the e2e target only stops a hung run.
 e2e: build ## Browser checks of the production build with fixture data (part of prod-check)
 	$(T) 480 npx --no-install --prefix web playwright test --config web/playwright.config.ts
 
