@@ -2,7 +2,9 @@
 
 Day-ahead forecast of the German grid load from public SMARD data, with a validated data pipeline, a backtest that records a fingerprint of its input data so a rerun can be checked against it, a read-only API and a dashboard.
 
-![Dashboard with the day-ahead forecast, backtest accuracy and the generation mix of the past week](docs/assets/dashboard.png)
+**Live dashboard: [gridload.dekaport.dev](https://gridload.dekaport.dev).** It is the stack of this repository on a single private host, reached through a Cloudflare tunnel, and shows the newest forecast, its backtest accuracy and the past week. It has no failover, so it can be unreachable for a while after a restart or an update of the host.
+
+[![Dashboard with the day-ahead forecast, backtest accuracy and the generation mix of the past week](docs/assets/dashboard.png)](https://gridload.dekaport.dev)
 
 ## What it does
 
