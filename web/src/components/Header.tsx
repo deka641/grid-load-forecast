@@ -57,7 +57,8 @@ export function Header({ freshness }: { freshness: FreshnessState }) {
             <p className="freshness freshness-pending" aria-hidden="true" />
           ) : (
             <p className="freshness">
-              <span className="live-dot" aria-hidden="true" />
+              {/* No live dot while an older snapshot is served in place of the newest. */}
+              {fallback ? null : <span className="live-dot" aria-hidden="true" />}
               {upTo}
             </p>
           )}
