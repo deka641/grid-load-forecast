@@ -24,8 +24,8 @@ describe('time helpers', () => {
 
   it('formats days without the browser time zone', () => {
     expect(dayLong('2026-11-21')).toBe('Saturday 21 November')
-    expect(dayShort('2026-11-21')).toBe('Sat 21 Nov 2026')
-    expect(dayShort('2026-11-21', false)).toBe('Sat 21 Nov')
+    expect(dayShort('2026-11-21')).toBe('Sat\u00a021\u00a0Nov\u00a02026')
+    expect(dayShort('2026-11-21', false)).toBe('Sat\u00a021\u00a0Nov')
     expect(dayPlain('2026-01-06')).toBe('6 Jan 2026')
   })
 

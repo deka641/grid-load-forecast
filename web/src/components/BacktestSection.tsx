@@ -71,7 +71,7 @@ function relative(model: number, reference: number): string {
   if (percent === 0) {
     return 'about the same as'
   }
-  return `${String(percent)} % ${model < reference ? 'less' : 'more'} than`
+  return `${String(percent)}\u00a0% ${model < reference ? 'less' : 'more'} than`
 }
 
 /**
@@ -195,7 +195,7 @@ function MetricsTable({ backtest }: { backtest: BacktestMetrics }) {
 const SPREAD_ROWS = [
   { label: 'Bias (MW)', value: (e: BacktestErrorDistribution) => formatBias(e.bias_mwh) },
   {
-    label: '95 % of hours within (GW)',
+    label: '95\u00a0% of hours within (GW)',
     value: (e: BacktestErrorDistribution) => (e.p95_abs_error_mwh / 1000).toFixed(2),
   },
   {
@@ -203,7 +203,7 @@ const SPREAD_ROWS = [
     value: (e: BacktestErrorDistribution) => (e.max_abs_error_mwh / 1000).toFixed(2),
   },
   {
-    label: 'Hours more than 5 % off',
+    label: 'Hours more than 5\u00a0% off',
     value: (e: BacktestErrorDistribution) => formatPercent(e.hours_above_5_percent),
   },
 ] as const
@@ -214,7 +214,7 @@ function SpreadTable({ backtest }: { backtest: BacktestMetrics }) {
     <table className="spread">
       <caption className="visually-hidden">
         Error spread by forecast: bias in MW, 95th percentile and largest absolute error in GW, and
-        share of hours more than 5 % off
+        share of hours more than 5&nbsp;% off
       </caption>
       <thead>
         <tr>

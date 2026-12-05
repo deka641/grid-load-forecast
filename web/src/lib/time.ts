@@ -87,8 +87,9 @@ export function dayShort(day: string, withYear = true): string {
   const date = parseDay(day)
   const weekday = pick(WEEKDAYS, date.getUTCDay()).slice(0, 3)
   const month = pick(MONTHS, date.getUTCMonth()).slice(0, 3)
-  const base = `${weekday} ${String(date.getUTCDate())} ${month}`
-  return withYear ? `${base} ${String(date.getUTCFullYear())}` : base
+  // No-break spaces: a date breaks only before or after itself, never inside.
+  const base = `${weekday}\u00a0${String(date.getUTCDate())}\u00a0${month}`
+  return withYear ? `${base}\u00a0${String(date.getUTCFullYear())}` : base
 }
 
 /** "21 Nov 2026" */

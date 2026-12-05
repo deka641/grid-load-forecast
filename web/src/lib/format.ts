@@ -8,7 +8,7 @@ export function formatGW(mwh: number, decimals = 1): string {
 }
 
 export function formatPercent(value: number, decimals = 1): string {
-  return `${value.toFixed(decimals)} %`
+  return `${value.toFixed(decimals)}\u00a0%`
 }
 
 export function formatPrice(value: number): string {

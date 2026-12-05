@@ -3,9 +3,13 @@ import { dateTimeBerlin } from '../lib/time'
 import { ThemeToggle } from './ThemeToggle'
 import { SNAPSHOT_FALLBACK } from './messages'
 
-/** last_ts is the start of the newest quarter hour; the data covers its end. */
+/**
+ * last_ts is the start of the newest quarter hour; the data covers its end. The date and time
+ * are joined by no-break spaces, so a narrow header breaks after "Data up to" and never leaves
+ * the time alone on a line.
+ */
 function dataUpTo(lastTs: string): string {
-  return `Data up to ${dateTimeBerlin(lastTs, 15)}`
+  return `Data up to ${dateTimeBerlin(lastTs, 15).replaceAll(' ', '\u00a0')}`
 }
 
 /** Shown across the page while the data is old, so that it is not missed in the header. */

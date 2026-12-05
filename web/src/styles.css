@@ -1,3 +1,137 @@
+/* Metric-matched fallbacks for the self-hosted faces. While a web font loads, text is set in
+   Arial (or one of its metric-compatible stand-ins, Liberation Sans and Arimo, or Helvetica),
+   scaled and given the vertical metrics of the Barlow face it stands in for, so the page does
+   not move when Barlow arrives. One face per file the page loads, weights 600 and 700 on the
+   bold system face, as synthesised bold would change the widths.
+   Source of the numbers: fontTools over the @fontsource 5.3.0 woff2 files and Liberation Sans
+   2 (the same advance widths as Arial). size-adjust is the ratio of the average advance width
+   of Barlow to that of the fallback over a sample of the page's own text. Every Barlow face
+   has 1000 units per em, an hhea ascent of 1000, a descent of 200 and no line gap, and the
+   overrides are those values divided by size-adjust, since the browser scales them by it. */
+@font-face {
+  font-family: 'Barlow Fallback';
+  font-style: normal;
+  font-weight: 400;
+  src:
+    local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans'),
+    local('Arimo'), local('Helvetica');
+  size-adjust: 94.8%;
+  ascent-override: 105.49%;
+  descent-override: 21.1%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Barlow Fallback';
+  font-style: normal;
+  font-weight: 500;
+  src:
+    local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans'),
+    local('Arimo'), local('Helvetica');
+  size-adjust: 95.78%;
+  ascent-override: 104.41%;
+  descent-override: 20.88%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Barlow Fallback';
+  font-style: normal;
+  font-weight: 600;
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+    local('LiberationSans-Bold'), local('Arimo Bold'), local('Helvetica Bold');
+  size-adjust: 91.15%;
+  ascent-override: 109.71%;
+  descent-override: 21.94%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Barlow Semi Condensed Fallback';
+  font-style: normal;
+  font-weight: 600;
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+    local('LiberationSans-Bold'), local('Arimo Bold'), local('Helvetica Bold');
+  size-adjust: 82.36%;
+  ascent-override: 121.41%;
+  descent-override: 24.28%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Barlow Semi Condensed Fallback';
+  font-style: normal;
+  font-weight: 700;
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+    local('LiberationSans-Bold'), local('Arimo Bold'), local('Helvetica Bold');
+  size-adjust: 83.81%;
+  ascent-override: 119.31%;
+  descent-override: 23.86%;
+  line-gap-override: 0%;
+}
+
+/* The same for systems without Arial, such as Android and ChromeOS, which ship Roboto. Their
+   families follow the Arial ones in the stacks and are used only where those find no font.
+   Source: fontTools over the Roboto latin files of @fontsource/roboto 5.3.0, measured as
+   above; not yet checked on a device. */
+@font-face {
+  font-family: 'Barlow Fallback Roboto';
+  font-style: normal;
+  font-weight: 400;
+  src: local('Roboto'), local('Roboto-Regular'), local('Roboto Regular');
+  size-adjust: 95.91%;
+  ascent-override: 104.27%;
+  descent-override: 20.85%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Barlow Fallback Roboto';
+  font-style: normal;
+  font-weight: 500;
+  src: local('Roboto'), local('Roboto-Regular'), local('Roboto Regular');
+  size-adjust: 96.9%;
+  ascent-override: 103.2%;
+  descent-override: 20.64%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Barlow Fallback Roboto';
+  font-style: normal;
+  font-weight: 600;
+  src: local('Roboto Bold'), local('Roboto-Bold');
+  size-adjust: 96.37%;
+  ascent-override: 103.77%;
+  descent-override: 20.75%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Barlow Semi Condensed Fallback Roboto';
+  font-style: normal;
+  font-weight: 600;
+  src: local('Roboto Bold'), local('Roboto-Bold');
+  size-adjust: 87.08%;
+  ascent-override: 114.84%;
+  descent-override: 22.97%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Barlow Semi Condensed Fallback Roboto';
+  font-style: normal;
+  font-weight: 700;
+  src: local('Roboto Bold'), local('Roboto-Bold');
+  size-adjust: 88.61%;
+  ascent-override: 112.85%;
+  descent-override: 22.57%;
+  line-gap-override: 0%;
+}
+
 /* Design tokens. Light is the default; dark applies by system preference or data-theme.
    Both themes keep the same contrast order against the surface: ink, model, muted, the
    SMARD line, then the baseline line and control borders (at least 3:1), then grid lines. */
@@ -35,8 +169,10 @@
   --gen-other-conventional: #c3c8cf;
   --gen-other-renewable: #bfd98c;
 
-  --font-body: 'Barlow', system-ui, sans-serif;
-  --font-display: 'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif;
+  --font-body: 'Barlow', 'Barlow Fallback', 'Barlow Fallback Roboto', system-ui, sans-serif;
+  --font-display:
+    'Barlow Semi Condensed', 'Barlow Semi Condensed Fallback',
+    'Barlow Semi Condensed Fallback Roboto', 'Barlow', system-ui, sans-serif;
   --text-sm: 14px;
   --text-md: 16px;
   --text-lg: 20px;
@@ -583,9 +719,8 @@ main {
 /* A faint day of load over a dotted base line, the curve of the page mark drawn large in the
    model colour. Its low left end runs behind the right part of the peak figure, and it ends
    24px before the key figure panel, so the opaque panel does not cover it. 448px is the
-   measured width of that panel from 1181px up, where it takes the width of its content. Where
-   40% of the section is less, the curve keeps a little more room and the gap to the panel
-   narrows, to 10px at 1181px. */
+   measured width of that panel from 1181px up, where it takes the width of its content; 40%
+   of the section is more than that wherever the curve is drawn. */
 .section-title.eyebrow:has(+ .forecast-hero:not(.skeleton-hero))::before {
   content: '';
   position: absolute;
@@ -599,9 +734,10 @@ main {
   pointer-events: none;
 }
 
-/* On phones the hero stacks, and the curve would run through the figure; up to wide screens
-   the gap between the figure and the panel is too narrow for it. */
-@media (max-width: 1180px) {
+/* On phones the hero stacks, and the curve would run through the figure; up to 1300px the
+   gap between the figure and the panel is too narrow, and the curve would run behind the lead
+   and the peak figure. */
+@media (max-width: 1300px) {
   .section-title.eyebrow:has(+ .forecast-hero:not(.skeleton-hero))::before {
     display: none;
   }
@@ -752,8 +888,10 @@ main {
   --kf-color: var(--color-tso);
 }
 
-/* As wide as the values above it: the note wraps instead of widening the panel. */
-.key-figures-caveat {
+/* As wide as the values above it: the note wraps instead of widening the panel. On days
+   without gaps an invisible copy keeps its place (see KeyFigures.tsx). */
+.key-figures-caveat,
+.key-figures-caveat-space {
   width: 0;
   min-width: 100%;
   margin-top: 10px;
@@ -761,17 +899,49 @@ main {
   color: var(--color-warn);
 }
 
+.key-figures-caveat-space {
+  visibility: hidden;
+}
+
+.key-figures-caveat-space::before {
+  content: attr(data-text);
+}
+
+/* From 1181px up the note hangs below the panel, aligned with the values, in the free space
+   right of the controls and the stale note, so the hero has one height on every day. */
+@media (min-width: 1181px) {
+  .key-figures {
+    position: relative;
+  }
+
+  .key-figures-caveat {
+    position: absolute;
+    top: calc(100% + 9px);
+    right: 0;
+    left: 0;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+    padding-inline: 18px;
+  }
+
+  .key-figures-caveat-space {
+    display: none;
+  }
+}
+
 .key-figures-pending {
   visibility: hidden;
 }
 
 /* While the hero loads, the key figure panel shows its empty frame, so the first picture has
-   the composition of the final one. Not in the hidden copy behind a failed forecast. */
-:not(.held-hero) > .skeleton-hero > .key-figures-pending {
+   the composition of the final one. A failed forecast keeps that frame, unless the hero
+   holds the shared notice, which would run over it. */
+:not(.held-hero:has(> .notice)) > .skeleton-hero > .key-figures-pending {
   visibility: visible;
 }
 
-:not(.held-hero) > .skeleton-hero > .key-figures-pending > * {
+:not(.held-hero:has(> .notice)) > .skeleton-hero > .key-figures-pending > * {
   visibility: hidden;
 }
 
@@ -797,6 +967,17 @@ main {
   align-items: center;
   gap: 12px 24px;
   margin-top: 20px;
+}
+
+/* From 1181px up the caveat of a day with input gaps hangs below the key figure panel, over
+   the right end of this row. The skipped-days note beside the day control stays left of the
+   panel column, on every day, so nothing moves when the caveat arrives: 448px is the panel
+   (as for the curve above), 344px the measured width of the joined day control, and 24px each
+   the gaps to the panel and to the control. */
+@media (min-width: 1181px) {
+  .forecast-controls > .inline-note {
+    max-width: calc(100% - min(448px, 40%) - 24px - 344px - 24px);
+  }
 }
 
 /* Legend and clock-change note sit together directly above the chart frame. */
@@ -1206,6 +1387,7 @@ main {
 }
 
 .chart-stats {
+  max-width: 76ch;
   margin-top: 8px;
   font-size: var(--text-sm);
 }

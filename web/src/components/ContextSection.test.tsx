@@ -167,12 +167,12 @@ describe('Price summary', () => {
     expect(summary).toHaveTextContent('from 1.00 to 6.00 EUR/MWh')
     expect(summary).toHaveTextContent('negative in 0 of 6 hours.')
     expect(priceRows()).toEqual([
-      'Thu 19 Nov, 22:00 (UTC+1)',
-      'Thu 19 Nov, 23:00 (UTC+1)',
-      'Fri 20 Nov, 00:00 (UTC+1)',
-      'Fri 20 Nov, 01:00 (UTC+1)',
-      'Fri 20 Nov, 02:00 (UTC+1)',
-      'Fri 20 Nov, 03:00 (UTC+1)',
+      'Thu\u00a019\u00a0Nov, 22:00 (UTC+1)',
+      'Thu\u00a019\u00a0Nov, 23:00 (UTC+1)',
+      'Fri\u00a020\u00a0Nov, 00:00 (UTC+1)',
+      'Fri\u00a020\u00a0Nov, 01:00 (UTC+1)',
+      'Fri\u00a020\u00a0Nov, 02:00 (UTC+1)',
+      'Fri\u00a020\u00a0Nov, 03:00 (UTC+1)',
     ])
     // The generation chart keeps its own hours.
     const mix = screen.getByRole('img', { name: /^Stacked area chart/ })

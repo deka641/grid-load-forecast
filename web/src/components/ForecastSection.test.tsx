@@ -363,7 +363,10 @@ describe('Day selector', () => {
     expect(screen.getByText(/^No forecast was issued/)).toHaveTextContent(text)
     // The note describes the button that skips the gap, and the controls stay as they were.
     const previous = screen.getByRole('button', { name: 'Previous day' })
-    expect(previous).toHaveAccessibleDescription(text)
+    // The dates in the note are joined by no-break spaces.
+    expect(previous).toHaveAccessibleDescription(
+      text.replace(/(\w{3}) (\d+) (\w{3}) (\d{4})/g, '$1\u00a0$2\u00a0$3\u00a0$4'),
+    )
     expect(previous).toBeEnabled()
     expect(screen.getByLabelText('Delivery day')).toHaveValue('2026-11-24')
   })

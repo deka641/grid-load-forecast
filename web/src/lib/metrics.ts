@@ -223,7 +223,7 @@ function biasClause(bias: number, mae: number | undefined): string {
     return `${lean}.`
   }
   const share = Math.round((100 * Math.abs(bias)) / mae)
-  return `${lean}, ${String(share)} % of its typical miss of ${formatGW(mae, 2)}.`
+  return `${lean}, ${String(share)}\u00a0% of its typical miss of ${formatGW(mae, 2)}.`
 }
 
 /**

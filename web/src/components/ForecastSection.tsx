@@ -326,12 +326,12 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
     const coverage = checks.includes('coverage_168h')
     const rest = checks.filter((check) => check !== 'coverage_168h')
     const coverageNote = coverage
-      ? ' Fewer than 90 % of the load values of the 168 hours before the cutoff were present.'
+      ? ' Fewer than 90\u00a0% of the load values of the 168 hours before the cutoff were present.'
       : ''
     if (rest.length === 0 && coverage) {
       return (
         <p>
-          LightGBM is shown: every input it reads was present, but fewer than 90 % of the load
+          LightGBM is shown: every input it reads was present, but fewer than 90&nbsp;% of the load
           values of the 168 hours before the cutoff were. The backtest assumes complete inputs, so
           its figures may understate the error. Compare it with the baseline and the SMARD forecast.
         </p>
@@ -342,9 +342,10 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
         <p>
           LightGBM is shown: it has seen the load of the previous day missing in training, so it
           does not read it as zero, but its error grows. In a replay of stalls of 1 to 6 hours
-          before the cutoff ({REPLAY}), its MAPE was 2.7 % to 3.7 %, against 2.6 % with complete
-          inputs and 3.8 % for the baseline; the backtest assumes every hour up to the cutoff was
-          published on time.{coverageNote} Compare it with the baseline and the SMARD forecast.
+          before the cutoff ({REPLAY}), its MAPE was 2.7&nbsp;% to 3.7&nbsp;%, against 2.6&nbsp;%
+          with complete inputs and 3.8&nbsp;% for the baseline; the backtest assumes every hour up
+          to the cutoff was published on time.{coverageNote} Compare it with the baseline and the
+          SMARD forecast.
         </p>
       )
     }

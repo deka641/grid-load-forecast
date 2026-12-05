@@ -27,7 +27,7 @@ describe('format', () => {
     expect(toGW(68_400)).toBe(68.4)
     expect(formatGW(68_449)).toBe('68.4 GW')
     expect(formatGW(1312, 2)).toBe('1.31 GW')
-    expect(formatPercent(2.345)).toBe('2.3 %')
+    expect(formatPercent(2.345)).toBe('2.3\u00a0%')
     expect(formatPrice(-5.5)).toBe('-5.50 EUR/MWh')
   })
 })
@@ -163,7 +163,7 @@ describe('backtest sentences', () => {
     data.metrics.baseline_week = { ...data.metrics.baseline_week, overall_tso_hours: metric(5.81) }
     data.metrics.tso = { overall: metric(2.77) }
     expect(tsoHoursSentence(data)).toBe(
-      'On the 15,998 hours that also have a SMARD forecast: LightGBM 2.4 %, baseline 5.8 %, SMARD forecast 2.8 %.',
+      'On the 15,998 hours that also have a SMARD forecast: LightGBM 2.4\u00a0%, baseline 5.8\u00a0%, SMARD forecast 2.8\u00a0%.',
     )
   })
 })
@@ -188,7 +188,7 @@ describe('error spread', () => {
     expect(spreadSentence(backtestWithSpread())).toBe(
       'In 19 hours out of 20 the LightGBM model was within 4.13 GW of the actual load, so allow about ' +
         'that margin either way when you use it as a reference. Its largest miss was 11.31 GW. ' +
-        'On average it ran 35 MW too high, 3 % of its typical miss of 1.20 GW.',
+        'On average it ran 35 MW too high, 3\u00a0% of its typical miss of 1.20 GW.',
     )
   })
 
@@ -204,10 +204,10 @@ describe('error spread', () => {
     }
     // The figures of the backtest report: bias 34.8 and MAE 1,611.5 MWh per hour.
     expect(lean(34.8, 1611.47)).toMatch(
-      /On average it ran 35 MW too high, 2 % of its typical miss of 1\.61 GW\.$/,
+      /On average it ran 35 MW too high, 2\u00a0% of its typical miss of 1\.61 GW\.$/,
     )
     expect(lean(-300, 1200)).toMatch(
-      /On average it ran 300 MW too low, 25 % of its typical miss of 1\.20 GW\.$/,
+      /On average it ran 300 MW too low, 25\u00a0% of its typical miss of 1\.20 GW\.$/,
     )
     expect(lean(0.3, 1200)).toMatch(/On average it ran neither high nor low\.$/)
     expect(lean(50)).toMatch(/On average it ran 50 MW too high\.$/)
