@@ -12,6 +12,8 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 - On a day that has ended, the dashboard shows the actual peak and its hour under the forecast peak, or says that it is not known yet while an hour has no actual load. The loading page holds the line, so nothing moves when the forecast arrives.
 - The note on a missing forecast says when the next forecast is expected if the pipeline runs: between 12:00 and 21:00 today before noon, by 21:00 today in the afternoon, and between 12:00 and 21:00 tomorrow from 21:00 on.
 - `make backup` copies the data volume of the live stack into `data/backups/<UTC timestamp>/`. It stops the pipeline service for the copy and starts it again afterwards, also when the copy fails, and refuses while a run is in progress. The operations guide describes how to restore a backup.
+- A run records a warning when it skips the forecast because the training history is too short, and when it skips the backtest because no day can be scored yet. Both reach `gridload status`, `last_load_run.issues` in `GET /api/v1/status` and the dashboard footer, and leave the run status `ok`; before, they were only logged.
+- The dashboard is published at https://gridload.dekaport.dev, and the README links to it. The operations guide describes the Cloudflare tunnel setup.
 
 ### Changed
 
@@ -25,6 +27,12 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 - The pipeline healthcheck also fails when the newest forecast does not cover the day due, the rule of the dashboard note on a missing forecast: the current Berlin day, and from 21:00 Berlin time the next day. Before, a forecast step that failed or was skipped every day left the container healthy indefinitely, because such runs are `ok` or `partial`. The heartbeat file records the delivery day of the newest LightGBM run (`newest_forecast_day`). Without a recorded forecast (a new volume, or a heartbeat of an earlier version) the condition holds before 21:00. An unhealthy pipeline restarts nothing; see [Operate the pipeline](docs/how-to/operate.md).
 - Behind the Cloudflare tunnel, the per-client limits of the API count each visitor: Caddy takes the client address from `CF-Connecting-IP` when the request comes from the host or a container of the stack, and sends the API only that address in `X-Forwarded-For`. Before, all visitors through the tunnel shared the host's address and one limit. Requests without the header still count by their own address.
 - Dashboard design: a faint wash in the line colour under the served forecast in the main chart, which draws in with the line; the load curve behind the forecast peak has a filled body, a stronger tint and sweeps in once from the left; the backtest MAPE bars fill in once when their values arrive; the model rows of the backtest table are tinted in the model colour. Under reduced motion nothing moves, and text keeps its contrast.
+- Dashboard design: fallback faces matched to the metrics of the web fonts keep the text in place when the fonts arrive late (layout shift 0.17 at 390 px with a font delay of 500 ms before, at most 0.001 now); on days with input gaps the backtest caveat no longer makes the headline taller from 1181 px; the faint load curve behind the forecast peak is left out up to 1300 px instead of 1180 px; a failed forecast keeps the frame of the key figure panel; numbers, percentages, dates and times no longer break inside at 320 px; the price summary keeps the measure of the other prose.
+
+### Fixed
+
+- A malformed SMARD response (a body that cannot be decoded, invalid or deeply nested JSON, an out-of-range number or timestamp) no longer stops the whole run: it is logged as an error of that one file, like other invalid files, and the other series are loaded and published. Before, such a file ended the run without a snapshot, and every later run failed on it again.
+- A SMARD response larger than 350,000 bytes, as received or after decompression, is rejected and logged as an error of that file, and a request that takes longer than 60 seconds in total is retried like a timeout. The largest response measured on 5 December 2026 had 16,886 bytes. Before, only each single read had a time limit, so a source that sent data slowly could hold a run until its limit of 3 hours.
 
 ## [0.1.5] - 2026-12-05
 
