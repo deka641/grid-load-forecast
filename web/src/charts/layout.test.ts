@@ -74,10 +74,15 @@ describe('chart layout', () => {
     expect(as(forecastOption(points, palette, narrow)).tooltip.transitionDuration).toBe(0)
   })
 
-  it('draws every forecast as a plain line, on calm grid lines, with a lifted tooltip', () => {
+  it('draws the forecasts as lines, on calm grid lines, with a lifted tooltip', () => {
     const option = as(forecastOption(forecast('2026-11-20').points, palette, wide))
-    // No fill gives one forecast more weight than the actual load or reaches down to the axis.
-    expect(option.series.filter((s) => s.areaStyle !== undefined)).toEqual([])
+    // Only the served forecast has a fill, a wash that fades to nothing before the axis, so
+    // no fill reads as a quantity or gives a forecast that is not served more weight.
+    const filled = option.series.filter((s) => s.areaStyle !== undefined)
+    expect(filled.map((s) => s.name)).toEqual(['LightGBM model'])
+    expect(filled[0]?.areaStyle).toMatchObject({
+      color: { colorStops: [{ offset: 0 }, { offset: 1, color: `${palette.model}00` }] },
+    })
     expect(option.yAxis.splitLine.lineStyle.color).toBe(palette.grid)
     expect(option.tooltip.backgroundColor).toBe(palette.tooltipBg)
     expect(option.tooltip.borderColor).toBe(palette.tooltipBorder)

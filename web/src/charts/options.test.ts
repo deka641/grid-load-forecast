@@ -158,6 +158,8 @@ describe('mapeByHourOption', () => {
     expect(html).toContain('3.4\u00a0%')
     expect(html).toContain('n/a')
     expect(hourLabel(23)).toBe('23:00')
+    // The error lines are compared, not a forecast: none of them has a wash.
+    expect(option.series.every((s) => s.areaStyle === undefined)).toBe(true)
   })
 })
 
@@ -428,6 +430,46 @@ describe('forecast chart finish', () => {
     const glowing = dark.series.filter((s) => s.lineStyle.shadowColor === glow)
     expect(glowing.map((s) => s.name)).toEqual(['LightGBM model'])
     expect(glowing[0]?.markPoint?.itemStyle.shadowColor).toBe(glow)
+  })
+
+  it('washes only the served line, faintly, fading to nothing at the bottom', () => {
+    interface Wash {
+      series: {
+        name: string
+        areaStyle?: {
+          origin: string
+          color: { type: string; x2: number; y2: number; colorStops: { color: string }[] }
+        }
+      }[]
+    }
+    const glow = 'rgba(110, 164, 242, 0.55)'
+    for (const served of ['lightgbm', 'baseline_week'] as const) {
+      const points = forecast('2026-11-20').points.map((p) =>
+        served === 'lightgbm' ? p : { ...p, lightgbm: null },
+      )
+      for (const [theme, top] of [
+        [palette, '26'],
+        [{ ...palette, glow }, '33'],
+      ] as const) {
+        const option = forecastOption(points, theme, undefined, served) as unknown as Wash
+        const washed = option.series.filter((s) => s.areaStyle !== undefined)
+        // On a baseline-served day the wash is under the baseline, not under the model line.
+        expect(washed.map((s) => s.name)).toEqual([
+          served === 'lightgbm' ? 'LightGBM model' : 'Baseline (same hour last week)',
+        ])
+        const color = served === 'lightgbm' ? palette.model : palette.baseline
+        const area = washed[0]?.areaStyle
+        expect(area?.origin).toBe('start')
+        expect(area?.color).toMatchObject({ type: 'linear', x2: 0, y2: 1 })
+        expect(area?.color.colorStops.map((s) => s.color)).toEqual([color + top, color + '00'])
+      }
+    }
+  })
+
+  it('gives no wash where the line colour is not a six-digit hex colour', () => {
+    const points = forecast('2026-11-20').points
+    const option = forecastOption(points, { ...palette, model: 'rgb(29, 95, 191)' })
+    expect(built(option).series.every((s) => s.areaStyle === undefined)).toBe(true)
   })
 
   it('opens one silent ring at the peak dot once the lines have drawn in', () => {
