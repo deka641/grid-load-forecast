@@ -1200,6 +1200,42 @@ main {
   margin-top: 0;
 }
 
+.spread-block > .subsection-title {
+  margin-top: 0;
+}
+
+/* On wide screens the error spread takes a row across both columns, so no column ends in a
+   large empty area: the table stays under the left column and its reading moves beside it,
+   under the hourly chart. The hourly chart keeps its place beside the introduction. */
+@media (min-width: 1241px) {
+  .backtest-hours {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .spread-block {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    grid-template-columns: subgrid;
+    align-items: start;
+  }
+
+  .spread-block > * {
+    grid-column: 1;
+  }
+
+  .spread-block > .spread-text {
+    grid-column: 2;
+    grid-row: 2;
+    margin-top: 8px;
+  }
+
+  .spread-text > :first-child {
+    margin-top: 0;
+  }
+}
+
 /* Positioned, so that its visually hidden header text is clipped with the table. */
 .table-scroll {
   position: relative;
@@ -1468,7 +1504,7 @@ tr.narrow-only {
 /* Floors just below the usual height of each section's content while it loads. The
    forecast blocks have the size of the final content, so that section needs no floor. */
 .loading-backtest {
-  min-height: 938px;
+  min-height: 800px;
 }
 
 .loading-context {
