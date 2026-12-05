@@ -396,7 +396,7 @@ for (const scheme of ['light', 'dark'] as const) {
         'forecast was made without the load values after that time.',
     )
     await expect(page.locator('.key-figures-caveat')).toHaveText(
-      'Measured with complete inputs; this forecast had missing inputs (see the notice below).',
+      'The backtest assumes complete inputs; this forecast had missing inputs (see the notice below).',
     )
     await expect(notice.locator('li')).toHaveText([
       'the load of the last hour before the cutoff (09:00 to 10:00 on the day before)',

@@ -60,7 +60,8 @@ export function KeyFigures({
       </dl>
       {inputGaps ? (
         <p className="key-figures-caveat">
-          Measured with complete inputs; this forecast had missing inputs (see the notice below).
+          The backtest assumes complete inputs; this forecast had missing inputs (see the notice
+          below).
         </p>
       ) : null}
     </div>

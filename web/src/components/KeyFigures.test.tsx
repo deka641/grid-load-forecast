@@ -51,7 +51,7 @@ describe('Key figures next to the forecast peak', () => {
 })
 
 const CAVEAT =
-  'Measured with complete inputs; this forecast had missing inputs (see the notice below).'
+  'The backtest assumes complete inputs; this forecast had missing inputs (see the notice below).'
 
 function withRun(run: Partial<ForecastRunInfo>): ForecastDay {
   const day = fx.forecast('2026-11-21', false)

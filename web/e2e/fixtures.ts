@@ -101,6 +101,12 @@ export function forecastDays(): string[] {
   return days
 }
 
+/** Start of the hour before the 10:00 cutoff on the day before `day`: 09:00 Berlin time. */
+function hourBeforeCutoff(day: string): string {
+  const winter = isoLocal(Date.parse(`${addDays(day, -1)}T08:00:00Z`))
+  return winter.includes('T09:') ? winter : isoLocal(Date.parse(`${addDays(day, -1)}T07:00:00Z`))
+}
+
 /**
  * `degradedChecks` marks the model run as issued with these failed input checks;
  * `servedModel` 'baseline_week' leaves out the LightGBM values, as the pipeline does when it
@@ -111,7 +117,7 @@ export function forecastDay(
   day: string,
   degradedChecks: string[] = [],
   servedModel: 'lightgbm' | 'baseline_week' = 'lightgbm',
-  lastLoadTs: string = isoLocal(Date.parse(`${addDays(day, -1)}T08:00:00Z`)),
+  lastLoadTs: string = hourBeforeCutoff(day),
 ) {
   const hasActual = day <= TODAY
   return {
