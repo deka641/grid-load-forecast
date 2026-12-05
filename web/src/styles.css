@@ -657,13 +657,13 @@ main {
 }
 
 /* On a day the baseline serves, the figure is not the model's, so it drops the model colour.
-   The legend of the forecast chart marks LightGBM empty exactly on such days ("not used for
-   this day"), which is the hook here. */
-.section:has(.legend-item.is-empty > .stroke-lightgbm) .headline-figure {
+   Ink and muted rather than the baseline grey, which is below 4.5:1 on the page in both
+   themes. */
+.headline-figure.is-baseline {
   color: var(--color-ink);
 }
 
-.section:has(.legend-item.is-empty > .stroke-lightgbm) :is(.hf-unit, .hf-at) {
+.headline-figure.is-baseline :is(.hf-unit, .hf-at) {
   color: var(--color-muted);
 }
 

@@ -54,11 +54,8 @@ function FigureText({ figure }: { figure: string }) {
 }
 
 function Headline({ forecast }: { forecast: ForecastDay }) {
-  const { lead, figure } = headlineParts(
-    forecast.delivery_day,
-    forecast.points,
-    servedForecast(forecast.runs.lightgbm),
-  )
+  const served = servedForecast(forecast.runs.lightgbm)
+  const { lead, figure } = headlineParts(forecast.delivery_day, forecast.points, served)
   return (
     <p className="headline">
       {figure === null ? (
@@ -66,7 +63,9 @@ function Headline({ forecast }: { forecast: ForecastDay }) {
       ) : (
         <>
           <span className="headline-lead">{lead}</span>{' '}
-          <span className="headline-figure">
+          <span
+            className={served === 'lightgbm' ? 'headline-figure' : 'headline-figure is-baseline'}
+          >
             <FigureText figure={figure} />
           </span>
         </>

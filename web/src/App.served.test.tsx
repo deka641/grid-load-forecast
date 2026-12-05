@@ -1,6 +1,4 @@
 import { screen } from '@testing-library/react'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import type { ReactNode } from 'react'
 
 import type { ForecastDay } from './api/client'
@@ -14,13 +12,6 @@ vi.mock('./charts/Chart', () => ({
     </figure>
   ),
 }))
-
-/**
- * The stylesheet sets the headline figure in the ink colour instead of the model colour on a
- * day the baseline serves, keyed to this selector on the forecast section: the legend marks
- * LightGBM empty exactly on such days.
- */
-const SERVED_BASELINE = '.section:has(.legend-item.is-empty > .stroke-lightgbm)'
 
 function serve(day: ForecastDay) {
   mockFetch({
@@ -46,36 +37,28 @@ function run(servedModel: 'lightgbm' | 'baseline_week'): ForecastDay['runs'][str
   }
 }
 
-async function figureSection(day: ForecastDay) {
+async function headlineFigure(day: ForecastDay) {
   serve(day)
-  renderApp()
-  const figure = await screen.findByText(/^Baseline peak for|^Forecast peak for/)
-  const section = figure.closest('.section')
-  expect(section).not.toBeNull()
-  expect(section?.querySelector('.headline-figure')).not.toBeNull()
-  return section
+  const { container } = renderApp()
+  await screen.findByText(/^Baseline peak for|^Forecast peak for/)
+  const figure = container.querySelector('.headline-figure')
+  expect(figure).not.toBeNull()
+  return figure
 }
 
 describe('Headline colour by the served forecast', () => {
-  it('keys the colour rule to the selector checked here', () => {
-    const styles = readFileSync(resolve(import.meta.dirname, 'styles.css'), 'utf8')
-    expect(styles).toContain(`${SERVED_BASELINE} .headline-figure {`)
-  })
-
-  it('marks the forecast section of a day the baseline serves', async () => {
+  it('marks the figure of a day the baseline serves', async () => {
     const day = fx.forecast('2026-11-21', false)
     for (const point of day.points) {
       point.lightgbm = null
     }
     day.runs = { lightgbm: run('baseline_week') }
-    const section = await figureSection(day)
-    expect(section?.matches(SERVED_BASELINE)).toBe(true)
+    expect(await headlineFigure(day)).toHaveClass('is-baseline')
   })
 
-  it('leaves the model colour on a day LightGBM serves', async () => {
+  it('leaves the figure of a day LightGBM serves in the model colour', async () => {
     const day = fx.forecast('2026-11-21', false)
     day.runs = { lightgbm: run('lightgbm') }
-    const section = await figureSection(day)
-    expect(section?.matches(SERVED_BASELINE)).toBe(false)
+    expect(await headlineFigure(day)).not.toHaveClass('is-baseline')
   })
 })
