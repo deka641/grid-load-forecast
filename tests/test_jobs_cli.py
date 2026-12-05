@@ -583,3 +583,33 @@ def test_forecast_skipped_for_missing_load_is_a_run_warning(
     run = response.json()["last_load_run"]
     assert (run["status"], run["errors"], run["warnings"]) == ("ok", 0, 1)
     assert run["issues"] == [{"level": "warning", "series": None, "message": message}]
+
+
+def test_backtest_skipped_for_short_history_is_a_run_warning(
+    settings: Settings, fake: FakeSmard
+) -> None:
+    # Two weeks of load are too short to score a day; before 12:00 no forecast is due.
+    load = BY_KEY["load"]
+    fake.use_index(load, recorded_chunks(load)[-2:])
+    now = datetime(2026, 11, 22, 10, 30, tzinfo=tz.BERLIN)
+    result = jobs.load(
+        settings,
+        mode="backfill",
+        keys=["load"],
+        client_factory=lambda _s: fake.client(),
+        post_ingest=lambda con, s, tick: jobs.post_ingest_steps(con, s, tick, now=now),
+    )
+    message = "backtest skipped: not enough history to score"
+    assert (result.status, result.errors, result.warnings) == ("ok", [], [message])
+    with connect(settings.warehouse_path) as con:
+        assert con.execute("SELECT status FROM load_runs").fetchall() == [("ok",)]
+        assert con.execute("SELECT count(*) FROM backtest_runs").fetchone() == (0,)
+    report = jobs.status(settings)
+    assert report["runs"][0]["status"] == "ok"
+    assert report["errors_last_run"] == []
+    assert report["warnings_last_run"] == [{"series": None, "chunk": None, "message": message}]
+    response = TestClient(create_app(settings)).get("/api/v1/status")
+    assert response.status_code == 200
+    run = response.json()["last_load_run"]
+    assert (run["status"], run["errors"], run["warnings"]) == ("ok", 0, 1)
+    assert run["issues"] == [{"level": "warning", "series": None, "message": message}]

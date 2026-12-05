@@ -95,12 +95,12 @@ def load(
     The load run gets its final status and ``finished_at`` once the follow-up steps
     are done, just before the snapshot that contains it is published. A failed
     follow-up step (forecast, backtest) is logged as an error of the run and marks
-    the run partial; a warning of a step (a forecast skipped for missing recent load)
-    is logged as a warning of the run and leaves its status as it is; a failed
-    checkpoint or publish marks it failed. The heartbeat
-    records a success for ``ok`` and ``partial``, so a withdrawal reported for a
-    series other than the grid load (see :mod:`gridload.pipeline.ingest`) does not
-    make the pipeline unhealthy.
+    the run partial; a warning of a step (a forecast skipped for missing recent load,
+    a backtest skipped for too short a history) is logged as a warning of the run
+    and leaves its status as it is; a failed checkpoint or publish marks it
+    failed. The heartbeat records a success for ``ok`` and ``partial``, so a
+    withdrawal reported for a series other than the grid load (see
+    :mod:`gridload.pipeline.ingest`) does not make the pipeline unhealthy.
     """
     series = select(keys, include_prices=settings.include_prices)
     excluded = [] if settings.include_prices else price_keys()
@@ -225,7 +225,8 @@ def post_ingest_steps(
     empty backtest does not repeat every hour. Each step is isolated: a failure
     is logged, returned by name and does not stop the snapshot from being
     published. A forecast skipped because no load value of the 24 hours before
-    the cutoff is available is returned as a warning for the run log.
+    the cutoff is available, and a backtest skipped because no day could be
+    scored, are returned as warnings for the run log.
     """
     current = now or datetime.now(UTC)
     tick = progress or (lambda: None)
@@ -247,7 +248,9 @@ def post_ingest_steps(
             if result is not None:
                 log.info("backtest stored for %s to %s", result.first_day, result.last_day)
             else:
-                log.warning("backtest skipped: not enough history to score")
+                # Like a skipped forecast: logged as a warning of the run, the status stays.
+                log.warning(BACKTEST_SKIPPED)
+                report.warnings.append(BACKTEST_SKIPPED)
     except Exception:
         log.exception("backtest step failed")
         failed.append("backtest")
@@ -255,6 +258,7 @@ def post_ingest_steps(
 
 
 BACKTEST_RETRY = timedelta(hours=24)
+BACKTEST_SKIPPED = "backtest skipped: not enough history to score"
 DEGRADED_MAX_AGE_HOURS = 24
 
 
