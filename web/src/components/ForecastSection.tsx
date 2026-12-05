@@ -446,13 +446,14 @@ export function ForecastSection() {
   const loaded = forecast.data !== undefined && !forecast.isError
   let hero
   if (loaded) {
+    const gaps = hasInputGaps(forecast.data.runs.lightgbm)
     hero = (
       <div className="forecast-hero">
         <Headline forecast={forecast.data} />
         {backtest.data ? (
-          <KeyFigures backtest={backtest.data} />
+          <KeyFigures backtest={backtest.data} inputGaps={gaps} />
         ) : backtest.isPending ? (
-          <KeyFigures backtest={null} />
+          <KeyFigures backtest={null} inputGaps={gaps} />
         ) : null}
       </div>
     )

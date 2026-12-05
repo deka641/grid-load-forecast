@@ -12,8 +12,17 @@ import { MODELS, findMetric } from '../lib/metrics'
  * Under each value a bar in the colour of its line, as long as the value relative to the
  * largest of the three, so the smallest error stands out at a glance. It repeats the value,
  * so screen readers skip it.
+ * `inputGaps`: the forecast shown was issued with missing inputs or served by the baseline.
+ * The backtest assumes every input arrived on time, so a note under the values says that they
+ * were measured with complete inputs and points to the notice that explains the day.
  */
-export function KeyFigures({ backtest }: { backtest: BacktestMetrics | null }) {
+export function KeyFigures({
+  backtest,
+  inputGaps = false,
+}: {
+  backtest: BacktestMetrics | null
+  inputGaps?: boolean
+}) {
   // While the backtest loads, an invisible copy holds the place of the band, so the chart
   // does not move down when the values arrive.
   const pending = backtest === null
@@ -49,6 +58,11 @@ export function KeyFigures({ backtest }: { backtest: BacktestMetrics | null }) {
           )
         })}
       </dl>
+      {inputGaps ? (
+        <p className="key-figures-caveat">
+          Measured with complete inputs; this forecast had missing inputs (see the notice below).
+        </p>
+      ) : null}
     </div>
   )
 }

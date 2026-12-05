@@ -395,6 +395,9 @@ for (const scheme of ['light', 'dark'] as const) {
       'The newest load value available ended at 02:00 (UTC+1) on Fri 20 Nov 2026, so the ' +
         'forecast was made without the load values after that time.',
     )
+    await expect(page.locator('.key-figures-caveat')).toHaveText(
+      'Measured with complete inputs; this forecast had missing inputs (see the notice below).',
+    )
     await expect(notice.locator('li')).toHaveText([
       'the load of the last hour before the cutoff (09:00 to 10:00 on the day before)',
       'for some hours, the load of the same hour one and two days earlier',
@@ -415,6 +418,7 @@ test('shows no degraded notice for a complete forecast', async ({ browser }) => 
   await mockApi(page)
   await open(page)
   await expect(page.locator('.notice-warn')).toHaveCount(0)
+  await expect(page.locator('.key-figures-caveat')).toHaveCount(0)
   await page.close()
 })
 
