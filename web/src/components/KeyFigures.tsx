@@ -2,11 +2,13 @@ import type { CSSProperties } from 'react'
 
 import type { BacktestMetrics } from '../api/client'
 import { NOT_AVAILABLE, formatPercent } from '../lib/format'
-import { MODELS, findMetric } from '../lib/metrics'
+import { MODELS, keyFigureScope } from '../lib/metrics'
+import type { DayType } from '../lib/metrics'
 
 /**
- * The overall backtest MAPE of each forecast, from the backtest the page loads anyway, so
- * the peak can be read against how accurate the model has been. No hour count: the SMARD
+ * The backtest MAPE of each forecast for the day type of the shown day (see keyFigureScope),
+ * from the backtest the page loads anyway, so the peak can be read against how accurate the
+ * model has been on such days. The label names the days the values cover. No hour count: the SMARD
  * forecast is scored only on the hours SMARD published, so the values have different bases;
  * the backtest section below names them.
  * Under each value a bar in the colour of its line, as long as the value relative to the
@@ -25,23 +27,24 @@ const CAVEAT =
 export function KeyFigures({
   backtest,
   inputGaps = false,
+  dayType = null,
 }: {
   backtest: BacktestMetrics | null
   inputGaps?: boolean
+  dayType?: DayType | null | undefined
 }) {
   // While the backtest loads, an invisible copy holds the place of the band, so the chart
   // does not move down when the values arrive.
   const pending = backtest === null
-  const metrics = MODELS.map((m) =>
-    backtest ? findMetric(backtest, m.key, 'overall', 'all') : undefined,
-  )
+  const scope = backtest ? keyFigureScope(backtest, dayType) : null
+  const metrics = MODELS.map((_, i) => scope?.metrics[i])
   const largest = Math.max(0, ...metrics.map((metric) => metric?.mape ?? 0))
   return (
     <div
       className={pending ? 'key-figures key-figures-pending' : 'key-figures'}
       aria-hidden={pending ? true : undefined}
     >
-      <p className="key-figures-label">Backtest MAPE</p>
+      <p className="key-figures-label">{scope?.label ?? 'Backtest MAPE'}</p>
       <dl>
         {MODELS.map((m, i) => {
           const metric = metrics[i]

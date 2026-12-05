@@ -101,6 +101,12 @@ export function forecastDays(): string[] {
   return days
 }
 
+/** The day type the API names, by weekday only: the fixture days hold no holiday that is shown. */
+export function dayType(day: string): 'workday' | 'saturday' | 'sunday_holiday' {
+  const weekday = new Date(`${day}T12:00:00Z`).getUTCDay()
+  return weekday === 0 ? 'sunday_holiday' : weekday === 6 ? 'saturday' : 'workday'
+}
+
 /** Start of the hour before the 10:00 cutoff on the day before `day`: 09:00 Berlin time. */
 function hourBeforeCutoff(day: string): string {
   const winter = isoLocal(Date.parse(`${addDays(day, -1)}T08:00:00Z`))
@@ -122,6 +128,7 @@ export function forecastDay(
   const hasActual = day <= TODAY
   return {
     delivery_day: day,
+    day_type: dayType(day),
     unit: 'MWh',
     runs: {
       lightgbm: {

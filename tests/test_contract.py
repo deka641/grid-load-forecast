@@ -17,6 +17,7 @@ from gridload.api.app import create_app
 from gridload.api.models import (
     BacktestErrorDistribution,
     BacktestMetrics,
+    ForecastDay,
     ForecastRunInfo,
     LastForecast,
 )
@@ -60,6 +61,20 @@ def test_forecast_and_backtest_reach_the_api_unchanged(tmp_path: Path) -> None:
         assert row["n"] == stored[model].n
         assert abs(row["mape"] - stored[model].mape) < 1e-9
     assert json.loads(json.dumps(data["config"]))["seed"] == 42
+
+    # The dashboard picks the backtest figures for the day type of the shown day by this value.
+    assert body["day_type"] == "workday"
+    for model in ("lightgbm", "baseline_week"):
+        stored_types = {m["scope_value"] for m in data["metrics"][model]["day_type"]}
+        assert body["day_type"] in stored_types
+        assert stored_types <= {"workday", "saturday", "sunday_holiday"}
+    schemas = _api_schemas(tmp_path / "schema")
+    assert set(schemas["ForecastDay"]["properties"]) == set(ForecastDay.model_fields)
+    day_type = schemas["ForecastDay"]["properties"]["day_type"]
+    assert {"type": "null"} in day_type["anyOf"]
+    assert {"enum": ["workday", "saturday", "sunday_holiday"], "type": "string"} in day_type[
+        "anyOf"
+    ]
 
     # The error distribution is the one of the backtest report, unrounded.
     published = data["error_distribution"]

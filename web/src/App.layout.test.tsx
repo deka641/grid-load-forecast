@@ -115,7 +115,8 @@ describe('Page layout', () => {
     expect(band).not.toBeNull()
     if (band instanceof HTMLElement) {
       // No shared hour count: the SMARD forecast is scored on fewer hours than the others.
-      expect(band.querySelector('.key-figures-label')?.textContent).toBe('Backtest MAPE')
+      // The fixture forecast names no day type, as an API before the field: all days.
+      expect(band.querySelector('.key-figures-label')?.textContent).toBe('Backtest MAPE, all days')
       expect(band).not.toHaveTextContent(/hours/)
       const values = within(band)
         .getAllByRole('definition')

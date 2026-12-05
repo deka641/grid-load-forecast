@@ -2,6 +2,7 @@ import type {
   BacktestErrorDistribution,
   BacktestMetric,
   BacktestMetrics,
+  ForecastDay,
   ForecastPoint,
 } from '../api/client'
 import { formatGW, formatPercent } from './format'
@@ -142,6 +143,43 @@ export function findMetric(
   scopeValue: string,
 ): BacktestMetric | undefined {
   return backtest.metrics[model]?.[scope]?.find((m) => m.scope_value === scopeValue)
+}
+
+export type DayType = NonNullable<ForecastDay['day_type']>
+
+/** The day types of the backtest scope day_type, as named in the backtest report. */
+export const DAY_TYPE_LABELS: Record<DayType, string> = {
+  workday: 'workdays',
+  saturday: 'Saturdays',
+  sunday_holiday: 'Sundays and holidays',
+}
+
+export interface KeyFigureScope {
+  /** Under the values: which days the figures cover. */
+  label: string
+  metrics: (BacktestMetric | undefined)[]
+}
+
+/**
+ * The backtest MAPE of each forecast for the day type of the shown day (workday, Saturday, or
+ * Sunday and nationwide holiday, from the server's calendar), so the margin to allow fits the
+ * day. All days when the API does not name the day type or the backtest lacks the figure of a
+ * forecast for it, as a run stored before the scope: the three values always share one scope.
+ */
+export function keyFigureScope(
+  backtest: BacktestMetrics,
+  dayType: DayType | null | undefined,
+): KeyFigureScope {
+  if (dayType !== null && dayType !== undefined) {
+    const byType = MODELS.map((m) => findMetric(backtest, m.key, 'day_type', dayType))
+    if (byType.every((metric) => metric !== undefined)) {
+      return { label: `Backtest MAPE, ${DAY_TYPE_LABELS[dayType]}`, metrics: byType }
+    }
+  }
+  return {
+    label: 'Backtest MAPE, all days',
+    metrics: MODELS.map((m) => findMetric(backtest, m.key, 'overall', 'all')),
+  }
 }
 
 /** MAPE by local hour 0 to 23; missing hours are null. */

@@ -534,7 +534,7 @@ export function ForecastSection({ newest, now }: { newest: string | null; now: s
       <div className="forecast-hero">
         <Headline forecast={forecast.data} ended={dayEndedAt(forecast.data.delivery_day, now)} />
         {backtest.data ? (
-          <KeyFigures backtest={backtest.data} inputGaps={gaps} />
+          <KeyFigures backtest={backtest.data} inputGaps={gaps} dayType={forecast.data.day_type} />
         ) : backtest.isPending ? (
           <KeyFigures backtest={null} inputGaps={gaps} />
         ) : null}

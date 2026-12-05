@@ -42,7 +42,7 @@ export function forecast(day: string, withActual = true): ForecastDay {
       actual: withActual ? actual : null,
     }
   })
-  return { delivery_day: day, unit: 'MWh', runs: {}, points }
+  return { delivery_day: day, day_type: null, unit: 'MWh', runs: {}, points }
 }
 
 export const DAYS = ['2026-11-21', '2026-11-20', '2026-11-19', '2026-10-25', '2026-03-29']

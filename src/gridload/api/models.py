@@ -11,6 +11,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from gridload.forecast.calendar import DayType
+
 
 class Resolution(StrEnum):
     HOUR = "hour"
@@ -144,6 +146,13 @@ class ForecastRunInfo(BaseModel):
 
 class ForecastDay(BaseModel):
     delivery_day: date = Field(description="Local delivery day (Europe/Berlin)")
+    day_type: DayType | None = Field(
+        description="Day type of the delivery day in the calendar of the model and the "
+        "backtest: workday, saturday, or sunday_holiday for Sundays and nationwide public "
+        "holidays (holidays of single states are workdays). The backtest metrics of scope "
+        "day_type use the same values. Always set by this version; a client should read null "
+        "or a missing field (API 0.1.5 and earlier) as unknown"
+    )
     unit: str = Field(description="Unit of all values: energy per hour")
     runs: dict[str, ForecastRunInfo] = Field(
         description="Run used per forecast model (lightgbm, baseline_week); missing if none"

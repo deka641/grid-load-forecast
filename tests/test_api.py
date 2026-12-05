@@ -416,6 +416,27 @@ def test_forecast_on_the_23_hour_day(wh: duckdb.DuckDBPyConnection, settings: Se
     assert set(body["runs"]) == {"lightgbm"}
 
 
+@pytest.mark.parametrize(
+    ("day", "expected"),
+    [
+        (REGULAR_DAY, "workday"),
+        (date(2025, 10, 25), "saturday"),
+        (AUTUMN_DAY, "sunday_holiday"),
+        # German Unity Day, a nationwide holiday on a Friday.
+        (date(2025, 10, 3), "sunday_holiday"),
+        # Reformation Day is a holiday in some states only, so it is a workday here.
+        (date(2025, 10, 31), "workday"),
+    ],
+)
+def test_forecast_names_the_day_type_of_the_calendar(
+    wh: duckdb.DuckDBPyConnection, settings: Settings, day: date, expected: str
+) -> None:
+    add_run(wh, f"dt-{day}", "lightgbm", day, issued(day), 1.0)
+    publish(wh, settings)
+    body = get(make_client(settings), "/api/v1/forecasts", {"delivery_day": day.isoformat()})
+    assert body["day_type"] == expected
+
+
 def test_tie_on_issue_time_is_broken_by_creation_time(
     wh: duckdb.DuckDBPyConnection, settings: Settings
 ) -> None:

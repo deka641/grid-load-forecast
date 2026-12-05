@@ -25,6 +25,7 @@ from gridload.api.models import (
     RunIssue,
     SeriesFreshness,
 )
+from gridload.forecast import calendar as fcal
 from gridload.series import Series
 from gridload.timezones import BERLIN, day_hours, day_range, to_local
 
@@ -205,6 +206,7 @@ def forecast_day(cur: duckdb.DuckDBPyConnection, day: date) -> ForecastDay | Non
     ]
     return ForecastDay(
         delivery_day=day,
+        day_type=fcal.day_type(day),
         unit="MWh",
         runs={
             model: _run_info(run_id, issued, created, details)

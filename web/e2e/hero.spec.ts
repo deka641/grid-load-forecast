@@ -57,7 +57,8 @@ for (const width of [1100, 1024]) {
     browser,
   }) => {
     const { context, page } = await open(browser, width)
-    await expect(page.locator('.key-figures dd').first()).toHaveText('2.4 %')
+    // Saturday 21 Nov: the figures of Saturdays.
+    await expect(page.locator('.key-figures dd').first()).toHaveText('2.6 %')
     const headline = await box(page, '.headline')
     const figures = await box(page, '.key-figures')
     expect(figures.x).toBeGreaterThanOrEqual(headline.x + headline.width)
@@ -78,7 +79,8 @@ for (const width of [1440, 1100, 1024, 900, 641, 390]) {
     })
     await page.getByLabel('Delivery day').selectOption('2026-10-25')
     await expect(page.locator('.headline-figure')).toHaveText('99.9 GW at 02:00 (UTC+1)')
-    await expect(page.locator('.key-figures dd').first()).toHaveText('2.4 %')
+    // Sunday 25 Oct: the figures of Sundays and holidays.
+    await expect(page.locator('.key-figures dd').first()).toHaveText('3.2 %')
     expect(overlaps(await box(page, '.headline'), await box(page, '.key-figures'))).toBe(false)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
@@ -101,7 +103,7 @@ for (const width of [1440, 1024, 900, 390]) {
     const before = await box(page, '.chart-forecast .chart-canvas')
     const held = await box(page, '.key-figures')
     release()
-    await expect(page.locator('.key-figures dd').first()).toHaveText('2.4 %')
+    await expect(page.locator('.key-figures dd').first()).toHaveText('2.6 %')
     await expect(page.locator('.key-figures')).toBeVisible()
     const after = await box(page, '.chart-forecast .chart-canvas')
     expect(after.y).toBe(before.y)
