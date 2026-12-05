@@ -285,3 +285,134 @@ for (const scheme of ['light', 'dark'] as const) {
     })
   }
 }
+
+/** On a day with input gaps the hero must not grow when the forecast arrives. */
+const GAP_LIMIT = 0.005
+
+for (const served of ['lightgbm', 'baseline_week'] as const) {
+  for (const width of [1440, 390]) {
+    test(`keeps the layout in place on a day with input gaps served by ${served} at ${String(width)} px`, async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({
+        viewport: { width, height: 900 },
+        deviceScaleFactor: width < 600 ? 2 : 1,
+        timezoneId: 'Europe/Berlin',
+      })
+      const page = await context.newPage()
+      const data = hold()
+      await recordShifts(page)
+      await mockFixtureApi(page, { dataHold: data.promise })
+      // Registered last, so it answers the forecast requests in place of the fixture mock.
+      await page.route('**/api/v1/forecasts?**', async (route) => {
+        await data.promise
+        const day =
+          new URL(route.request().url()).searchParams.get('delivery_day') ?? fixtures.LATEST_DAY
+        const checks = ['cutoff_hour_missing', 'lag_1d', 'lag_2d']
+        await route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify(fixtures.forecastDay(day, checks, served)),
+        })
+      })
+      await page.goto(`http://127.0.0.1:${String(PORT)}/`)
+      await expect(page.getByText('Loading generation data')).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      await settle(page)
+      const start = (await shifts(page)).length
+      data.release()
+      await loaded(page, 'fresh')
+      await expect(page.locator('.key-figures-caveat')).toBeVisible()
+      await expect(page.locator('.forecast-body .notice-warn')).toBeVisible()
+      await settle(page)
+      const { total, recorded } = await totalShift(page, start)
+      expect(total, JSON.stringify(recorded)).toBeLessThan(GAP_LIMIT)
+      await context.close()
+    })
+  }
+}
+
+for (const width of [1440, 390]) {
+  test(`keeps the key figure frame of the loading hero when the forecast fails at ${String(width)} px`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+      deviceScaleFactor: width < 600 ? 2 : 1,
+      timezoneId: 'Europe/Berlin',
+    })
+    const page = await context.newPage()
+    const data = hold()
+    await recordShifts(page)
+    await mockFixtureApi(page, { dataHold: data.promise, failing: new Set(['/api/v1/forecasts']) })
+    await page.goto(`http://127.0.0.1:${String(PORT)}/`)
+    await expect(page.getByText('Loading generation data')).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await settle(page)
+    const frame = page.locator('.forecast-hero .key-figures')
+    const loading = await frame.boundingBox()
+    const start = (await shifts(page)).length
+    data.release()
+    await expect(page.getByText(/^Could not load the forecast/)).toBeVisible({ timeout: 20_000 })
+    await settle(page)
+    expect(await frame.evaluate((node) => getComputedStyle(node).visibility)).toBe('visible')
+    expect(await frame.boundingBox()).toEqual(loading)
+    const { total, recorded } = await totalShift(page, start)
+    expect(total, JSON.stringify(recorded)).toBe(0)
+    await context.close()
+  })
+}
+
+for (const width of [1181, 1300, 1440]) {
+  test(`keeps the caveat clear of the skipped-days note on the first day after a gap at ${String(width)} px`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+      timezoneId: 'Europe/Berlin',
+    })
+    const page = await context.newPage()
+    const data = hold()
+    await recordShifts(page)
+    // No forecasts for the four days before the newest, which has input gaps.
+    const gap = new Set([1, 2, 3, 4].map((n) => fixtures.addDays(fixtures.LATEST_DAY, -n)))
+    await mockFixtureApi(page, {
+      dataHold: data.promise,
+      days: fixtures.forecastDays().filter((day) => !gap.has(day)),
+    })
+    await page.route('**/api/v1/forecasts?**', async (route) => {
+      await data.promise
+      const day =
+        new URL(route.request().url()).searchParams.get('delivery_day') ?? fixtures.LATEST_DAY
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify(fixtures.forecastDay(day, ['cutoff_hour_missing', 'lag_1d'])),
+      })
+    })
+    await page.goto(`http://127.0.0.1:${String(PORT)}/`)
+    await expect(page.getByText('Loading generation data')).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await settle(page)
+    const start = (await shifts(page)).length
+    data.release()
+    await loaded(page, 'fresh')
+    const note = page.locator('#skipped-days-note')
+    const caveat = page.locator('.key-figures-caveat')
+    await expect(note).toBeVisible()
+    await expect(caveat).toBeVisible()
+    await settle(page)
+    const a = await note.boundingBox()
+    const b = await caveat.boundingBox()
+    expect(a && b).toBeTruthy()
+    if (a && b) {
+      const apart =
+        a.x + a.width <= b.x ||
+        b.x + b.width <= a.x ||
+        a.y + a.height <= b.y ||
+        b.y + b.height <= a.y
+      expect(apart, JSON.stringify({ note: a, caveat: b })).toBe(true)
+    }
+    const { total, recorded } = await totalShift(page, start)
+    expect(total, JSON.stringify(recorded)).toBeLessThan(GAP_LIMIT)
+    await context.close()
+  })
+}

@@ -888,8 +888,10 @@ main {
   --kf-color: var(--color-tso);
 }
 
-/* As wide as the values above it: the note wraps instead of widening the panel. */
-.key-figures-caveat {
+/* As wide as the values above it: the note wraps instead of widening the panel. On days
+   without gaps an invisible copy keeps its place (see KeyFigures.tsx). */
+.key-figures-caveat,
+.key-figures-caveat-space {
   width: 0;
   min-width: 100%;
   margin-top: 10px;
@@ -897,17 +899,49 @@ main {
   color: var(--color-warn);
 }
 
+.key-figures-caveat-space {
+  visibility: hidden;
+}
+
+.key-figures-caveat-space::before {
+  content: attr(data-text);
+}
+
+/* From 1181px up the note hangs below the panel, aligned with the values, in the free space
+   right of the controls and the stale note, so the hero has one height on every day. */
+@media (min-width: 1181px) {
+  .key-figures {
+    position: relative;
+  }
+
+  .key-figures-caveat {
+    position: absolute;
+    top: calc(100% + 9px);
+    right: 0;
+    left: 0;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+    padding-inline: 18px;
+  }
+
+  .key-figures-caveat-space {
+    display: none;
+  }
+}
+
 .key-figures-pending {
   visibility: hidden;
 }
 
 /* While the hero loads, the key figure panel shows its empty frame, so the first picture has
-   the composition of the final one. Not in the hidden copy behind a failed forecast. */
-:not(.held-hero) > .skeleton-hero > .key-figures-pending {
+   the composition of the final one. A failed forecast keeps that frame, unless the hero
+   holds the shared notice, which would run over it. */
+:not(.held-hero:has(> .notice)) > .skeleton-hero > .key-figures-pending {
   visibility: visible;
 }
 
-:not(.held-hero) > .skeleton-hero > .key-figures-pending > * {
+:not(.held-hero:has(> .notice)) > .skeleton-hero > .key-figures-pending > * {
   visibility: hidden;
 }
 
@@ -933,6 +967,17 @@ main {
   align-items: center;
   gap: 12px 24px;
   margin-top: 20px;
+}
+
+/* From 1181px up the caveat of a day with input gaps hangs below the key figure panel, over
+   the right end of this row. The skipped-days note beside the day control stays left of the
+   panel column, on every day, so nothing moves when the caveat arrives: 448px is the panel
+   (as for the curve above), 344px the measured width of the joined day control, and 24px each
+   the gaps to the panel and to the control. */
+@media (min-width: 1181px) {
+  .forecast-controls > .inline-note {
+    max-width: calc(100% - min(448px, 40%) - 24px - 344px - 24px);
+  }
 }
 
 /* Legend and clock-change note sit together directly above the chart frame. */
