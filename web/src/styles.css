@@ -719,9 +719,8 @@ main {
 /* A faint day of load over a dotted base line, the curve of the page mark drawn large in the
    model colour. Its low left end runs behind the right part of the peak figure, and it ends
    24px before the key figure panel, so the opaque panel does not cover it. 448px is the
-   measured width of that panel from 1181px up, where it takes the width of its content. Where
-   40% of the section is less, the curve keeps a little more room and the gap to the panel
-   narrows, to 10px at 1181px. */
+   measured width of that panel from 1181px up, where it takes the width of its content; 40%
+   of the section is more than that wherever the curve is drawn. */
 .section-title.eyebrow:has(+ .forecast-hero:not(.skeleton-hero))::before {
   content: '';
   position: absolute;
@@ -735,9 +734,10 @@ main {
   pointer-events: none;
 }
 
-/* On phones the hero stacks, and the curve would run through the figure; up to wide screens
-   the gap between the figure and the panel is too narrow for it. */
-@media (max-width: 1180px) {
+/* On phones the hero stacks, and the curve would run through the figure; up to 1300px the
+   gap between the figure and the panel is too narrow, and the curve would run behind the lead
+   and the peak figure. */
+@media (max-width: 1300px) {
   .section-title.eyebrow:has(+ .forecast-hero:not(.skeleton-hero))::before {
     display: none;
   }
