@@ -58,7 +58,8 @@ services:
     pull_policy: never  # image is built by the pipeline service
     # The client address of a request is taken from X-Forwarded-For only when the
     # connection comes from the web container (FORWARDED_ALLOW_IPS), so the per-client
-    # limit counts the address Caddy saw, and no other peer can choose its own.
+    # limit counts the address Caddy passes on (CF-Connecting-IP from a host peer, else
+    # the peer address; see docker/Caddyfile), and no other peer can choose its own.
     command: ["uvicorn", "gridload.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header", "--limit-concurrency", "256", "--proxy-headers"]
     environment:
       <<: *python-env

@@ -132,6 +132,25 @@ seen=$("${COMPOSE[@]}" logs --no-log-prefix api | { grep -F 'client-address-chec
     || fail "API sees client address '$seen' (web is $web_ip)"
 echo "client address seen by the API: $seen"
 
+# Through the Cloudflare tunnel, the client address is CF-Connecting-IP, so each visitor
+# has a key of its own; an X-Forwarded-For next to it is ignored. Without the header the
+# key stays the peer, even if the client sends X-Forwarded-For.
+seen_by_api() {
+    local tag=$1; shift
+    curl -sf -o /dev/null "$@" "$BASE/api/v1/health?$tag" || fail "request $tag failed"
+    "${COMPOSE[@]}" logs --no-log-prefix api | { grep -F "$tag" || true; } | tail -1 | awk '{print $2}'
+}
+plain=$(seen_by_api cf-check-plain)
+for case in "cf-check-a 198.51.100.7" "cf-check-b 198.51.100.8" "cf-check-v6 2001:db8::7"; do
+    read -r tag address <<<"$case"
+    seen=$(seen_by_api "$tag" -H "CF-Connecting-IP: $address" -H 'X-Forwarded-For: 203.0.113.9')
+    [[ "$seen" == "$address:0" ]] || fail "CF-Connecting-IP $address seen by the API as '$seen'"
+done
+seen=$(seen_by_api cf-check-spoof -H 'X-Forwarded-For: 203.0.113.9')
+[[ -n "$plain" && "$seen" == "$plain" ]] \
+    || fail "X-Forwarded-For without CF-Connecting-IP seen as '$seen', a plain request as '$plain'"
+echo "CF-Connecting-IP gives each visitor its own client address; without it the key is $plain"
+
 headers=$(curl -sfI "$BASE/")
 for header in "Content-Security-Policy: default-src 'self'" "X-Content-Type-Options: nosniff" \
               "Referrer-Policy: no-referrer" "X-Frame-Options: DENY" "Cache-Control: no-cache"; do

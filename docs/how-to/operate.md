@@ -123,3 +123,11 @@ The next start of the current code applies the migration again with an empty tab
 ```bash
 docker compose cp pipeline:/data/serving.duckdb ./serving-copy.duckdb
 ```
+
+## Publish through a Cloudflare tunnel
+
+cloudflared runs on the host and forwards the public hostname to the dashboard. Point the tunnel at `http://127.0.0.1:8530`, not `http://localhost:8530`: the port is published on IPv4 only, and `localhost` may resolve to `::1`.
+
+Every request through the tunnel reaches Caddy from the same host address. Caddy therefore takes the client address from the `CF-Connecting-IP` header, which Cloudflare sets to the visitor's address and overwrites when a visitor sends one, and passes it to the API as the only entry of `X-Forwarded-For`. The per-client limits of the API (16 requests in flight, 2 query slots, half the byte budget) apply to each visitor, not to all visitors together. Caddy accepts the header only from private addresses, that is from the host and from the containers of the stack; requests without it, such as local ones on port 8530, count by their own address as before.
+
+With the `restart: "no"` of `compose.override.example.yaml`, the containers do not come back after a reboot of the host: the site is down until `docker compose up -d` starts the stack again. Rebuilding or recreating the `web` service interrupts the site for a few seconds.

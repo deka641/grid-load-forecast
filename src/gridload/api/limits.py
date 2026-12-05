@@ -50,7 +50,8 @@ QUERY_MAX_WAITING = MAX_INFLIGHT - QUERY_CONCURRENCY
 # sends five data requests, and scripts/loadtest.py runs ten clients from one
 # address; both stay below the limit. IPv6 clients count per /64 network, since a
 # single host can pick any address in its /64. The client address is the one
-# uvicorn reports, from X-Forwarded-For only when the peer is a trusted proxy.
+# uvicorn reports, from X-Forwarded-For only when the peer is the web container,
+# which sets it to exactly one address (see docker/Caddyfile).
 PER_CLIENT_INFLIGHT = 16
 IPV6_CLIENT_PREFIX = 64
 # Busy responses ask the client to wait this many seconds before retrying.
