@@ -59,9 +59,30 @@ describe('Degraded forecast notice', () => {
     // Stored before served_model was recorded: the values are LightGBM's as computed.
     expect(notice).toHaveTextContent("The values are LightGBM's output as computed.")
     expect(notice).toHaveTextContent('do not apply to it')
-    expect(notice).toHaveTextContent('may come out too low')
+    // lag_7d is a lag the model never lacks in training, so the consequence is stated.
+    expect(notice).toHaveTextContent(
+      'a lag or mean other than the load of the previous day was missing, which the model ' +
+        'read as zero load, so the forecast comes out too low in the hours concerned.',
+    )
+    expect(notice).not.toHaveTextContent('may come out too low')
     expect(notice).not.toHaveAttribute('role', 'alert')
   })
+
+  it.each([[['cutoff_hour_missing', 'lag_1d']], [['coverage_168h']], [[]]])(
+    'keeps the conditional for a run stored before 0.1.4 without such a check (%j)',
+    async (checks) => {
+      const day = fx.forecast('2026-11-21', false)
+      day.runs = { lightgbm: run({ degraded: true, degraded_checks: checks }) }
+      serve(day)
+      renderApp()
+      const notice = (await screen.findByText(NOTICE)).closest('.notice')
+      expect(notice).toHaveTextContent("The values are LightGBM's output as computed.")
+      expect(notice).toHaveTextContent(
+        'if a lag or mean other than the load of the previous day was missing, the model read ' +
+          'it as zero load and the forecast may come out too low.',
+      )
+    },
+  )
 
   it('says the baseline is shown when LightGBM was not used', async () => {
     const day = fx.forecast('2026-11-21', false)

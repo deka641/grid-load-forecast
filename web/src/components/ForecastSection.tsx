@@ -356,16 +356,24 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
       </p>
     )
   }
+  // The checks behind the inputs the model never lacks in training (ALLOWED_MISSING in the
+  // pipeline holds only lag_1d); with one of them failed, the run says so directly.
+  const unseen = checks.some((check) => ZERO_READ_CHECKS.has(check))
   return (
     <p>
       The values are LightGBM&apos;s output as computed. This forecast was stored before the
-      pipeline checked whether the model can handle the missing inputs; if a lag or mean other than
-      the load of the previous day was missing, the model read it as zero load and the forecast may
-      come out too low. The backtest figures assume complete inputs and do not apply to it. Compare
-      it with the baseline and the SMARD forecast.
+      pipeline checked whether the model can handle the missing inputs;{' '}
+      {unseen
+        ? 'a lag or mean other than the load of the previous day was missing, which the model read as zero load, so the forecast comes out too low in the hours concerned.'
+        : 'if a lag or mean other than the load of the previous day was missing, the model read it as zero load and the forecast may come out too low.'}{' '}
+      The backtest figures assume complete inputs and do not apply to it. Compare it with the
+      baseline and the SMARD forecast.
     </p>
   )
 }
+
+/** Failed checks of a lag or mean that LightGBM never lacks in training. */
+const ZERO_READ_CHECKS = new Set(['lag_2d', 'lag_7d', 'lag_14d', 'mean_24h', 'mean_168h'])
 
 function ForecastView({ forecast }: { forecast: ForecastDay }) {
   const { points } = forecast
