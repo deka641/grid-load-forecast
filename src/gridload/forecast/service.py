@@ -138,7 +138,8 @@ def issue_forecast(
     nothing) if there are fewer than ``MIN_TRAINING_ROWS`` training hours. ``degraded``
     means the newest admissible hour is missing. The run details record ``degraded``
     (true if any check in :func:`degraded_checks` fails, for example a hollowed week
-    before the cutoff) and ``degraded_checks``.
+    before the cutoff), ``degraded_checks`` and ``last_load_ts``, the start of the newest
+    load hour that ended by the cutoff and was stored when the forecast was issued.
 
     If an input of the delivery day other than ``lag_1d`` is missing (see
     :func:`fallback_features`), the model run stores no values and its details record
@@ -157,6 +158,7 @@ def issue_forecast(
     if int(mask.sum()) < MIN_TRAINING_ROWS:
         return None
     checks = degraded_checks(load, delivery_day, cutoff_hour_missing=degraded)
+    newest = load.newest_hour(cal.cutoff_for(delivery_day))
     booster = train(store.matrix[mask], store.labels[mask])
     rows = store.day_mask(delivery_day)
     targets = tz.day_hours(delivery_day)
@@ -177,6 +179,7 @@ def issue_forecast(
         "degraded_checks": checks,
         "served_model": BASELINE_NAME if fallback else MODEL_NAME,
         "fallback_features": fallback,
+        "last_load_ts": newest.isoformat() if newest is not None else None,
     }
     run_ids = {model: uuid.uuid4().hex for model in forecasts}
     con.execute("BEGIN")

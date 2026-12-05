@@ -354,6 +354,11 @@ export interface components {
              * @description Forecast origin: 12:00 Europe/Berlin on the day before delivery. The forecast uses only data available at this time; it is not the time the forecast was computed (created_at)
              */
             issued_at: string;
+            /**
+             * Last Load Ts
+             * @description Start of the newest hour of actual load (filter 410) the forecast could use: the newest hour that ended by the cutoff (10:00 Europe/Berlin on the day before delivery) and was loaded when the forecast was issued, Europe/Berlin offset. 09:00 on the day before delivery when the inputs were complete; an earlier hour means the load values after the end of that hour were missing. Null for baseline runs, runs stored before this was recorded, and runs without any load hour before the cutoff
+             */
+            last_load_ts?: string | null;
             /** Run Id */
             run_id: string;
             /**
@@ -400,6 +405,11 @@ export interface components {
              * @description Forecast origin: 12:00 Europe/Berlin on the day before delivery. The forecast uses only data available at this time; it is not the time the forecast was computed (created_at)
              */
             issued_at: string;
+            /**
+             * Last Load Ts
+             * @description Start of the newest hour of actual load (filter 410) the forecast could use: the newest hour that ended by the cutoff (10:00 Europe/Berlin on the day before delivery) and was loaded when the forecast was issued, Europe/Berlin offset. 09:00 on the day before delivery when the inputs were complete; an earlier hour means the load values after the end of that hour were missing. Null for baseline runs, runs stored before this was recorded, and runs without any load hour before the cutoff
+             */
+            last_load_ts?: string | null;
             /** Model */
             model: string;
             /**
