@@ -346,7 +346,8 @@ main {
 }
 
 /* A small dot before the data time, in the colour of the published data: the page is fed by
-   a running pipeline. It pulses slowly unless reduced motion is asked for. */
+   a running pipeline. It pulses three times after the page loads, under five seconds of motion
+   in all, and not at all when reduced motion is asked for. */
 .live-dot {
   display: inline-block;
   width: 8px;
@@ -359,7 +360,7 @@ main {
 
 @media (prefers-reduced-motion: no-preference) {
   .live-dot {
-    animation: live-pulse 2.4s ease-out infinite;
+    animation: live-pulse 1.6s ease-out 3;
   }
 }
 
