@@ -1,17 +1,44 @@
 #!/usr/bin/env bash
 # Production-like check: build the images, start an isolated stack on port 8531
-# with a copy of the local data, and verify health, headers, sizes and caching.
+# with a copy of the serving snapshot, and verify health, headers, sizes and caching.
 # The live stack (project grid-load-forecast, port 8530, its images and volume)
 # is not touched: the check stack has its own project name, port and image tags.
+# PROD_CHECK_SELECT_ONLY=1 only selects the snapshot, prints its path and exits.
 set -euo pipefail
 
 PROJECT=grid-load-forecast-check
 BASE=http://127.0.0.1:8531
-DATA_DIR=${GRIDLOAD_DATA_DIR:-data}
 COMPOSE=(docker compose -p "$PROJECT" -f compose.yaml -f compose.check.yaml)
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-[[ -f "$DATA_DIR/serving.duckdb" ]] || fail "$DATA_DIR/serving.duckdb missing: run the pipeline first"
+# The snapshot comes from GRIDLOAD_DATA_DIR if it is set. Otherwise it is copied out of
+# the running API container of the live stack; the pipeline publishes it with an atomic
+# rename, so the copy is always a complete snapshot. Without a live stack it is
+# data/serving.duckdb, which must be at most 7 days old: the browser checks expect a
+# current context week.
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+select_data_dir() {
+    if [[ -n ${GRIDLOAD_DATA_DIR:-} ]]; then
+        DATA_DIR=$GRIDLOAD_DATA_DIR
+        [[ -f "$DATA_DIR/serving.duckdb" ]] || fail "$DATA_DIR/serving.duckdb missing: run the pipeline first"
+        echo "snapshot: $DATA_DIR/serving.duckdb (GRIDLOAD_DATA_DIR)"
+    elif [[ -n $(docker compose -p grid-load-forecast ps --status running -q api 2>/dev/null) ]]; then
+        DATA_DIR=$tmp
+        docker compose -p grid-load-forecast cp api:/data/serving.duckdb "$DATA_DIR/serving.duckdb" >/dev/null 2>&1 \
+            || fail "copying serving.duckdb from the live API container failed"
+        echo "snapshot: copied from the live API container"
+    else
+        DATA_DIR=data
+        [[ -f "$DATA_DIR/serving.duckdb" ]] \
+            || fail "no live stack running and $DATA_DIR/serving.duckdb missing: start the stack or set GRIDLOAD_DATA_DIR"
+        [[ -n $(find "$DATA_DIR/serving.duckdb" -mtime -7) ]] \
+            || fail "$DATA_DIR/serving.duckdb is older than 7 days: start the live stack, refresh the local data or set GRIDLOAD_DATA_DIR"
+        echo "snapshot: $DATA_DIR/serving.duckdb (no live stack running)"
+    fi
+}
+select_data_dir
+[[ ${PROD_CHECK_SELECT_ONLY:-} == 1 ]] && { ls -l "$DATA_DIR/serving.duckdb"; exit 0; }
 
 # Remove a previous check stack first (it is left running for the load test).
 "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true

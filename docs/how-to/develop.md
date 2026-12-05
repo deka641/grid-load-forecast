@@ -27,7 +27,7 @@ Tests never reach the network: a guard fails any test that tries. gitleaks runs 
 
 New package versions are only resolved once they are at least seven days old (`exclude-newer` in `pyproject.toml`, `min-release-age` in `web/.npmrc`), and npm does not run install scripts of dependencies. Dependabot proposes updates weekly with the same seven-day cooldown. Every new dependency needs a reason: purpose, maintenance and licence.
 
-The Python image pins its base images by digest, which Dependabot updates, and the Debian packages it installs (`libgomp1`, `curl`, `ca-certificates`, and the security fixes `libzstd1`, `libssl3t64`, `openssl`, `openssl-provider-legacy`) by exact version in `docker/python.Dockerfile`, which nobody updates for you. The web image pins its Alpine security fixes for OpenSSL and BusyBox the same way in `docker/web.Dockerfile`. The package mirrors keep only the current version of a package; in Debian, a security update replaces the old version in `trixie-security` and a point release replaces it in `trixie`. From then on the pinned version cannot be found and the image build fails, in Debian with `Version '...' for '...' was not found`. If a new base image already ships a newer version than a pin, the build fails with a downgrade error instead. That is intended: a package changes only through a visible commit, never silently between two builds. To update the pins, query the candidate versions in the base image the Dockerfile pins:
+The Python image pins its base images by digest, which Dependabot updates, and the Debian packages it installs (`libgomp1`, `curl`, `ca-certificates`, and the security fixes `libzstd1`, `libssl3t64`, `openssl`, `openssl-provider-legacy`) by exact version in `docker/python.Dockerfile`, which nobody updates for you. The web image pins its Alpine security fixes for OpenSSL and BusyBox the same way in `docker/web.Dockerfile`. The package mirrors keep only the current version of a package: in Debian a security update replaces it in `trixie-security` and a point release in `trixie`, in Alpine every update replaces it in the branch. From then on the pinned version cannot be found and the image build fails, in Debian with `Version '...' for '...' was not found`. If a new base image already ships a newer version than a pin, the build fails with a downgrade error instead. That is intended: a package changes only through a visible commit, never silently between two builds. To update the pins, query the candidate versions in the base image the Dockerfile pins:
 
 ```bash
 docker run --rm python:3.15-slim-trixie@sha256:<digest from docker/python.Dockerfile> \
@@ -80,7 +80,7 @@ The browser checks need Playwright's Chromium, installed once with `npx --prefix
 
 `make prod-check` first runs `make e2e`: the frontend build with its size budget, then the browser suite in `web/e2e` against that build, served on port 8532 with the production Content-Security-Policy and mocked API responses. Its tests cover the 25 hour day of the autumn clock change, Berlin time in a browser set to another time zone, the degraded, stale, stale forecast, busy and first-start notices, unpublished and negative prices, a single forecast day, both themes at several widths and accessibility with axe. They took 1 min 47 s including the build on an Intel Core i7-14650HX, which is why they are not part of `make verify`.
 
-`scripts/prod_check.sh` then builds the images, starts the stack as the project `grid-load-forecast-check` on port 8531 with a copy of `data/serving.duckdb` (the live stack on port 8530 and its volume are not touched), and checks:
+`scripts/prod_check.sh` then builds the images, starts the stack as the project `grid-load-forecast-check` on port 8531 with a copy of the serving snapshot (the live stack on port 8530 and its volume are not touched), and checks:
 
 - the images with Trivy: critical vulnerabilities with a fix fail the check, high ones are listed;
 - that all three services become healthy;
@@ -89,6 +89,8 @@ The browser checks need Playwright's Chromium, installed once with `npx --prefix
 - that the snapshot is initialised, the main endpoints answer 200 and the range limit answers 422;
 - that `/health` and `/status` answer 200 for one client while another holds 400 connections, and that the web container survives 9,000 half-open connections (`scripts/loadtest_abuse.py`);
 - the real-data dashboard in the browser (`web/live`): light and dark theme at 1440 and 390 px, no console errors or warnings, no Content-Security-Policy violations, no sideways scrolling and no serious or critical axe findings.
+
+The snapshot comes from the directory in `GRIDLOAD_DATA_DIR` if that is set. Otherwise the script copies `serving.duckdb` out of the running API container of the live stack (`docker compose cp`, read only); the pipeline publishes the snapshot with an atomic rename, so the copy is always complete. Without a running live stack it falls back to `data/serving.duckdb` and fails if that file is older than 7 days, because the live browser checks expect a current context week. `PROD_CHECK_SELECT_ONLY=1 ./scripts/prod_check.sh` prints which snapshot would be used and stops there.
 
 The stack keeps running for `make loadtest`; `make prod-down` removes it.
 

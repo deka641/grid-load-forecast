@@ -11,7 +11,7 @@ T   := timeout -k 10
 # Scanner image pins are updated by hand (Dependabot does not read the Makefile).
 GITLEAKS := zricethezav/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9
 
-.PHONY: help install deps verify-fast verify style secrets secrets-history test-fast prod-check loadtest prod-down audit lint typecheck test openapi openapi-check build docs e2e smoke clean
+.PHONY: help install deps verify-fast verify style secrets secrets-history test-fast prod-check loadtest prod-down backup audit lint typecheck test openapi openapi-check build docs e2e smoke clean
 
 help: ## List targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -115,6 +115,10 @@ loadtest: ## Parallel dashboard requests against the prod-check stack
 
 prod-down: ## Stop and remove the prod-check stack
 	docker compose -p grid-load-forecast-check -f compose.yaml -f compose.check.yaml down -v
+
+# Stops the pipeline service of the live stack for the copy and starts it again afterwards.
+backup: ## Copy the data volume of the live stack into data/backups/<UTC timestamp>/
+	$(T) 900 ./scripts/backup.sh
 
 clean: ## Remove build artefacts
 	rm -rf site web/dist web/coverage .coverage coverage.json .pytest_cache .mypy_cache .ruff_cache
