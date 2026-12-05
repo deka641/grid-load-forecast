@@ -749,6 +749,16 @@ main {
   visibility: hidden;
 }
 
+/* While the hero loads, the key figure panel shows its empty frame, so the first picture has
+   the composition of the final one. Not in the hidden copy behind a failed forecast. */
+:not(.held-hero) > .skeleton-hero > .key-figures-pending {
+  visibility: visible;
+}
+
+:not(.held-hero) > .skeleton-hero > .key-figures-pending > * {
+  visibility: hidden;
+}
+
 /* Between tablet and wide screens the key figure panel is tighter, so it stays beside the
    peak figure. */
 @media (min-width: 641px) and (max-width: 1180px) {
