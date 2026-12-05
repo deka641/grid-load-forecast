@@ -219,9 +219,12 @@ describe('Dashboard states', () => {
         ),
       }),
     )
-    renderApp()
+    const { container } = renderApp()
     expect(await screen.findByText(SNAPSHOT_FALLBACK)).toBeInTheDocument()
     expect(await headline()).toBeInTheDocument()
+    // An older snapshot is not live: the data time shows no live dot.
+    expect(screen.getByText(/^Data up to/)).toBeInTheDocument()
+    expect(container.querySelector('.live-dot')).toBeNull()
   })
 
   it('shows the 404 texts for forecast and backtest', async () => {

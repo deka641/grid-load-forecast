@@ -1,4 +1,5 @@
 import { isApiError, isNoData } from '../api/client'
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 
 import { useSharedNotice } from '../api/failures'
@@ -156,11 +157,35 @@ export function Info({ children }: { children: string }) {
   return <p className="notice">{children}</p>
 }
 
+/**
+ * A failure with its Retry. Once Retry was used, whenever the notice goes away while focus
+ * would fall back to the start of the page, focus moves to the heading of the section the
+ * notice was in: when the retry brings the data, and also when a failed retry replaces this
+ * notice with another one.
+ */
 export function ErrorNotice({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const retried = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    return () => {
+      const heading = retried.current
+      const lost = document.activeElement === null || document.activeElement === document.body
+      if (heading?.isConnected === true && lost) {
+        heading.tabIndex = -1
+        heading.focus()
+      }
+    }
+  }, [])
   return (
     <div className="notice notice-error" role="alert">
       <p>{message}</p>
-      <button type="button" className="button" onClick={onRetry}>
+      <button
+        type="button"
+        className="button"
+        onClick={(event) => {
+          retried.current = event.currentTarget.closest('section')?.querySelector('h2') ?? null
+          onRetry()
+        }}
+      >
         Retry
       </button>
     </div>

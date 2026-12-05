@@ -78,6 +78,52 @@ describe('One failure behind several sections', () => {
     })
   })
 
+  it('moves focus to the heading of the retried section once the data arrives', async () => {
+    let healthy = false
+    const snapshot =
+      (good: Handler): Handler =>
+      (url) =>
+        healthy ? good(url) : fail(500)()
+    mockFetch(
+      routes({
+        '/api/v1/forecasts': snapshot((url) => ({
+          body: fx.forecast(url.searchParams.get('delivery_day') ?? '2026-11-21'),
+        })),
+        '/api/v1/backtest/metrics': snapshot(ok(fx.backtest())),
+      }),
+    )
+    renderApp()
+    const retry = within(await screen.findByRole('alert')).getByRole('button', { name: 'Retry' })
+    retry.focus()
+    healthy = true
+    fireEvent.click(retry)
+    expect(await screen.findByText(/^Forecast peak for/)).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+    const heading = document.getElementById('forecast-title')
+    expect(document.activeElement).toBe(heading)
+    expect(heading).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('moves focus to the heading of a section retried on its own', async () => {
+    let healthy = false
+    mockFetch(
+      routes({
+        '/api/v1/backtest/metrics': () => (healthy ? ok(fx.backtest())() : fail(500)()),
+      }),
+    )
+    renderApp()
+    const retry = within(await screen.findByRole('alert')).getByRole('button', { name: 'Retry' })
+    retry.focus()
+    healthy = true
+    fireEvent.click(retry)
+    expect(await screen.findByRole('table', { name: /Backtest errors/ })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(document.activeElement).toBe(document.getElementById('backtest-title'))
+    })
+  })
+
   it('covers the list of forecast days in the shared notice and its single Retry', async () => {
     let healthy = false
     const snapshot =

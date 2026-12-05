@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 
 import type { BacktestErrorDistribution, BacktestMetrics } from '../api/client'
 import { useBacktest } from '../api/queries'
@@ -248,7 +249,8 @@ function SpreadTable({ backtest }: { backtest: BacktestMetrics }) {
   )
 }
 
-function ErrorSpread({ backtest }: { backtest: BacktestMetrics }) {
+/** `after` follows the notes of the spread, in their column on wide screens. */
+function ErrorSpread({ backtest, after }: { backtest: BacktestMetrics; after: ReactNode }) {
   const sentence = spreadSentence(backtest)
   return (
     <>
@@ -256,16 +258,23 @@ function ErrorSpread({ backtest }: { backtest: BacktestMetrics }) {
       {hasErrorDistribution(backtest) ? (
         <>
           <SpreadTable backtest={backtest} />
-          {sentence === null ? null : <p className="prose">{sentence}</p>}
-          <p className="note">
-            Bias is the mean of forecast minus actual; positive means too high.{' '}
-            {spreadCaveat(backtest)}
-          </p>
+          <div className="spread-text">
+            {sentence === null ? null : <p className="prose">{sentence}</p>}
+            <p className="note">
+              Bias is the mean of forecast minus actual; positive means too high.{' '}
+              {spreadCaveat(backtest)}
+            </p>
+            {after}
+          </div>
         </>
       ) : (
-        <p className="note">
-          The stored backtest run predates the error spread; it appears with the next backtest run.
-        </p>
+        <>
+          <p className="note">
+            The stored backtest run predates the error spread; it appears with the next backtest
+            run.
+          </p>
+          {after}
+        </>
       )}
     </>
   )
@@ -322,13 +331,22 @@ function BacktestView({ backtest }: { backtest: BacktestMetrics }) {
         {reading === null ? null : <p className="prose">{reading}</p>}
         <MetricsTable backtest={backtest} />
         {tsoSentence === null ? null : <p className="note">{tsoSentence}</p>}
-        <ErrorSpread backtest={backtest} />
-        <p className="note">
-          The SMARD forecast is scored on its values as published today. Its publication time is not
-          known, so it may include revisions made after 12:00 on the day before. The model&apos;s
-          inputs are the load values as stored today, including later corrections it would not have
-          had at the cutoff, which can favour the model.
-        </p>
+      </div>
+      {/* On wide screens a row of its own across both columns: the table under the left
+          column, its reading and the note on the SMARD scoring beside it under the hourly
+          chart. Stacked, the order is the same as in one column. */}
+      <div className="spread-block">
+        <ErrorSpread
+          backtest={backtest}
+          after={
+            <p className="note">
+              The SMARD forecast is scored on its values as published today. Its publication time is
+              not known, so it may include revisions made after 12:00 on the day before. The
+              model&apos;s inputs are the load values as stored today, including later corrections
+              it would not have had at the cutoff, which can favour the model.
+            </p>
+          }
+        />
       </div>
       <div className="backtest-hours">
         <h3 className="subsection-title">MAPE by hour of day</h3>

@@ -345,9 +345,42 @@ main {
   color: var(--color-muted);
 }
 
+/* A small dot before the data time, in the colour of the published data: the page is fed by
+   a running pipeline. It pulses three times after the page loads, under five seconds of motion
+   in all, and not at all when reduced motion is asked for. */
+.live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--color-tso);
+  /* Lifts the dot from the baseline to the middle of the lower-case letters beside it. */
+  vertical-align: 0.05em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live-dot {
+    animation: live-pulse 1.6s ease-out 3;
+  }
+}
+
+/* Only the ring around the dot changes, so nothing moves and the text keeps its contrast. */
+@keyframes live-pulse {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-tso) 50%, transparent);
+  }
+
+  70%,
+  to {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-tso) 0%, transparent);
+  }
+}
+
 /* The place of the data time where the header shows none: as wide and high as the usual
-   line, never seen or read. */
+   line with its dot, never seen or read. */
 .freshness-pending {
+  padding-left: 16px;
   visibility: hidden;
 }
 
@@ -547,23 +580,28 @@ main {
   pointer-events: none;
 }
 
-/* Behind the right half of the hero, a faint day of load over a dotted base line: the curve
-   of the page mark, drawn large in the model colour. */
+/* A faint day of load over a dotted base line, the curve of the page mark drawn large in the
+   model colour. Its low left end runs behind the right part of the peak figure, and it ends
+   24px before the key figure panel, so the opaque panel does not cover it. 448px is the
+   measured width of that panel from 1181px up, where it takes the width of its content. Where
+   40% of the section is less, the curve keeps a little more room and the gap to the panel
+   narrows, to 10px at 1181px. */
 .section-title.eyebrow:has(+ .forecast-hero:not(.skeleton-hero))::before {
   content: '';
   position: absolute;
   z-index: -1;
   top: 4px;
-  right: 0;
-  width: min(620px, 55%);
+  right: calc(min(448px, 40%) + 24px);
+  width: min(520px, 45%);
   height: 150px;
   background: color-mix(in srgb, var(--color-model) 10%, transparent);
   mask: url('/load-curve.svg') center / 100% 100% no-repeat;
   pointer-events: none;
 }
 
-/* On phones the hero stacks, and the curve would run through the figure. */
-@media (max-width: 640px) {
+/* On phones the hero stacks, and the curve would run through the figure; up to wide screens
+   the gap between the figure and the panel is too narrow for it. */
+@media (max-width: 1180px) {
   .section-title.eyebrow:has(+ .forecast-hero:not(.skeleton-hero))::before {
     display: none;
   }
@@ -620,6 +658,17 @@ main {
   letter-spacing: 0;
   word-spacing: 0;
   color: color-mix(in srgb, var(--color-model) 70%, var(--color-muted));
+}
+
+/* On a day the baseline serves, the figure is not the model's, so it drops the model colour.
+   Ink and muted rather than the baseline grey, which is below 4.5:1 on the page in both
+   themes. */
+.headline-figure.is-baseline {
+  color: var(--color-ink);
+}
+
+.headline-figure.is-baseline :is(.hf-unit, .hf-at) {
+  color: var(--color-muted);
 }
 
 /* The key figures as a small raised panel beside the peak. */
@@ -713,6 +762,16 @@ main {
 }
 
 .key-figures-pending {
+  visibility: hidden;
+}
+
+/* While the hero loads, the key figure panel shows its empty frame, so the first picture has
+   the composition of the final one. Not in the hidden copy behind a failed forecast. */
+:not(.held-hero) > .skeleton-hero > .key-figures-pending {
+  visibility: visible;
+}
+
+:not(.held-hero) > .skeleton-hero > .key-figures-pending > * {
   visibility: hidden;
 }
 
@@ -1198,6 +1257,43 @@ main {
   margin-top: 0;
 }
 
+.spread-block > .subsection-title {
+  margin-top: 0;
+}
+
+/* On wide screens the error spread takes a row across both columns, so no column ends in a
+   large empty area: the table stays under the left column and its reading moves beside it,
+   under the hourly chart. The hourly chart keeps its place beside the introduction. */
+@media (min-width: 1241px) {
+  .backtest-hours {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .spread-block {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    grid-template-columns: subgrid;
+    align-items: start;
+  }
+
+  .spread-block > * {
+    grid-column: 1;
+  }
+
+  /* 8px, the top margin of the table beside it, so the text starts level with the table. */
+  .spread-block > .spread-text {
+    grid-column: 2;
+    grid-row: 2;
+    margin-top: 8px;
+  }
+
+  .spread-text > :first-child {
+    margin-top: 0;
+  }
+}
+
 /* Positioned, so that its visually hidden header text is clipped with the table. */
 .table-scroll {
   position: relative;
@@ -1373,6 +1469,18 @@ tr.narrow-only {
   }
 }
 
+/* On the narrowest phones the values get the size of the labels, so the table fits. */
+@media (max-width: 360px) {
+  .spread th,
+  .spread td {
+    padding: 8px 4px;
+  }
+
+  .spread tbody td {
+    font-size: var(--text-sm);
+  }
+}
+
 .notice {
   margin-top: 16px;
   padding: 12px 16px;
@@ -1466,7 +1574,7 @@ tr.narrow-only {
 /* Floors just below the usual height of each section's content while it loads. The
    forecast blocks have the size of the final content, so that section needs no floor. */
 .loading-backtest {
-  min-height: 938px;
+  min-height: 820px;
 }
 
 .loading-context {
@@ -1674,7 +1782,7 @@ tr.narrow-only {
   }
 
   .loading-backtest {
-    min-height: 1313px;
+    min-height: 1330px;
   }
 
   /* Stacked under the text, the table keeps a readable width instead of spreading out. */

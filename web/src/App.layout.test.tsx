@@ -60,8 +60,11 @@ describe('Places held while loading', () => {
   it('drops the held header line once the status arrives', async () => {
     mockFetch(routes())
     const { container } = renderApp()
-    expect(await screen.findByText('Data up to 20 Nov 2026, 13:30')).toBeInTheDocument()
+    const line = await screen.findByText('Data up to 20 Nov 2026, 13:30')
     expect(container.querySelector('.freshness-pending')).toBeNull()
+    // The live dot before the data time is decoration only.
+    expect(line.querySelector('.live-dot')).toHaveAttribute('aria-hidden', 'true')
+    expect(line).toHaveTextContent(/^Data up to 20 Nov 2026, 13:30$/)
   })
 
   it('holds the headline and the day selector in their slots while the forecast loads', async () => {
