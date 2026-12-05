@@ -395,9 +395,9 @@ for (const scheme of ['light', 'dark'] as const) {
       'The newest load value available ended at 02:00 (UTC+1) on Fri 20 Nov 2026, so the ' +
         'forecast was made without the load values after that time.',
     )
-    await expect(page.locator('.key-figures-caveat')).toHaveText(
-      'The backtest assumes complete inputs; this forecast had missing inputs (see the notice below).',
-    )
+    // Below 1181 px the key figure panel has no note: the notice says it.
+    await expect(page.locator('.key-figures-caveat')).toBeHidden()
+    await expect(notice).toContainText('The backtest figures assume complete inputs.')
     await expect(notice.locator('li')).toHaveText([
       'the load of the last hour before the cutoff (09:00 to 10:00 on the day before)',
       'for some hours, the load of the same hour one and two days earlier',

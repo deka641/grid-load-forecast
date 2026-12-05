@@ -13,13 +13,11 @@ import { MODELS, findMetric } from '../lib/metrics'
  * largest of the three, so the smallest error stands out at a glance. It repeats the value,
  * so screen readers skip it.
  * `inputGaps`: the forecast shown was issued with missing inputs or served by the baseline.
- * The backtest assumes every input arrived on time, so a note under the values says that they
- * were measured with complete inputs and points to the notice that explains the day.
- * Nothing tells the loading hero whether the day has gaps, so on every other day an invisible
- * copy of the note holds its place where it sits inside the panel (up to 1180 px), and the
- * panel has one height whatever the day. From 1181 px up the note hangs below the panel
- * instead, and the copy is not drawn. The copy takes its text from an attribute, so it is no
- * text of the page.
+ * The backtest assumes every input arrived on time, so from 1181 px up a note below the panel
+ * says that the values were measured with complete inputs and points to the notice that
+ * explains the day. It hangs below the panel and takes no space, so the panel has one height
+ * whatever the day. Below 1181 px it is not drawn: the notice says the same, and nothing
+ * there could hold its place without an empty band on every other day.
  */
 const CAVEAT =
   'The backtest assumes complete inputs; this forecast had missing inputs (see the notice below).'
@@ -66,11 +64,7 @@ export function KeyFigures({
           )
         })}
       </dl>
-      {inputGaps ? (
-        <p className="key-figures-caveat">{CAVEAT}</p>
-      ) : (
-        <p className="key-figures-caveat-space" aria-hidden="true" data-text={CAVEAT} />
-      )}
+      {inputGaps ? <p className="key-figures-caveat">{CAVEAT}</p> : null}
     </div>
   )
 }

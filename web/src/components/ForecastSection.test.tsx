@@ -172,10 +172,44 @@ describe('Degraded forecast notice', () => {
     renderApp()
     const notice = (await screen.findByText(NOTICE)).closest('.notice')
     expect(notice).toHaveTextContent('LightGBM is shown')
-    expect(notice).toHaveTextContent('assumes every hour up to the cutoff was published on time')
+    expect(notice).toHaveTextContent('Compare it with the baseline and the SMARD forecast.')
     expect(notice).toHaveTextContent('2.7 % to 3.7 %, against 2.6 % with complete inputs')
     expect(screen.getByText(/^Forecast peak for/)).toBeInTheDocument()
   })
+
+  // Below 1181 px the key figure panel has no note of its own, so every variant says it.
+  it.each([
+    ['the baseline served', ['cutoff_hour_missing', 'lag_2d'], 'baseline_week', true],
+    ['the baseline served without values', ['lag_7d'], 'baseline_week', false],
+    ['LightGBM with a thin week', ['coverage_168h'], 'lightgbm', true],
+    ['LightGBM without the previous day', ['cutoff_hour_missing', 'lag_1d'], 'lightgbm', true],
+    ['LightGBM with an unknown check', ['x_new'], 'lightgbm', true],
+    ['a run stored before served_model', ['lag_7d'], undefined, true],
+  ] as const)(
+    'says that the backtest assumes complete inputs for %s',
+    async (_, checks, served, baseline) => {
+      const day = fx.forecast('2026-11-21', false)
+      for (const point of day.points) {
+        if (served === 'baseline_week') {
+          point.lightgbm = null
+        }
+        if (!baseline) {
+          point.baseline_week = null
+        }
+      }
+      day.runs = {
+        lightgbm: run({
+          degraded: true,
+          degraded_checks: [...checks],
+          ...(served === undefined ? {} : { served_model: served }),
+        }),
+      }
+      serve(day)
+      renderApp()
+      const notice = (await screen.findByText(NOTICE)).closest('.notice')
+      expect(notice).toHaveTextContent('The backtest figures assume complete inputs.')
+    },
+  )
 
   it('quotes no replay when the model had all its inputs', async () => {
     // A gap in the middle of the week fails only coverage_168h; every feature is present.

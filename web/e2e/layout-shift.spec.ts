@@ -321,8 +321,12 @@ for (const served of ['lightgbm', 'baseline_week'] as const) {
       const start = (await shifts(page)).length
       data.release()
       await loaded(page, 'fresh')
-      await expect(page.locator('.key-figures-caveat')).toBeVisible()
-      await expect(page.locator('.forecast-body .notice-warn')).toBeVisible()
+      // From 1181 px up the note hangs below the panel; below that only the notice says it.
+      const caveat = page.locator('.key-figures-caveat')
+      await (width > 1180 ? expect(caveat).toBeVisible() : expect(caveat).toBeHidden())
+      await expect(page.locator('.forecast-body .notice-warn')).toContainText(
+        'The backtest figures assume complete inputs.',
+      )
       await settle(page)
       const { total, recorded } = await totalShift(page, start)
       expect(total, JSON.stringify(recorded)).toBeLessThan(GAP_LIMIT)

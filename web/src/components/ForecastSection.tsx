@@ -10,7 +10,13 @@ import type { Palette } from '../charts/palette'
 import { NOT_AVAILABLE, formatGW, formatPercent } from '../lib/format'
 import { MODELS, dayErrors, hasActuals, headlineParts } from '../lib/metrics'
 import { daysPhrase, missingForecastDays, neighbours } from '../lib/days'
-import { hasInputGaps, loadMissingAfter, missingInputs, servedForecast } from '../lib/degraded'
+import {
+  COMPLETE_INPUTS,
+  hasInputGaps,
+  loadMissingAfter,
+  missingInputs,
+  servedForecast,
+} from '../lib/degraded'
 import { addDays, dayShort, offsetLabel, wallClock } from '../lib/time'
 import { KeyFigures } from './KeyFigures'
 import { Legend } from './Legend'
@@ -308,7 +314,8 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
       return (
         <p>
           {notUsed} The baseline has no values either, because the load of seven days earlier is
-          missing too, so this day has no forecast of its own. Use the SMARD forecast.
+          missing too, so this day has no forecast of its own. {COMPLETE_INPUTS} Use the SMARD
+          forecast.
         </p>
       )
     }
@@ -318,7 +325,7 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
         {notUsed} The headline and the baseline line show the baseline instead, the load of the same
         hour seven days earlier
         {weekIntact ? ', which the missing hours do not affect' : ', where it has a value'}. Read
-        the backtest MAPE of the baseline for it, not that of LightGBM.
+        the backtest MAPE of the baseline for it, not that of LightGBM. {COMPLETE_INPUTS}
       </p>
     )
   }
@@ -332,8 +339,8 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
       return (
         <p>
           LightGBM is shown: every input it reads was present, but fewer than 90&nbsp;% of the load
-          values of the 168 hours before the cutoff were. The backtest assumes complete inputs, so
-          its figures may understate the error. Compare it with the baseline and the SMARD forecast.
+          values of the 168 hours before the cutoff were. {COMPLETE_INPUTS} They may understate
+          the error of this forecast. Compare it with the baseline and the SMARD forecast.
         </p>
       )
     }
@@ -343,16 +350,15 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
           LightGBM is shown: it has seen the load of the previous day missing in training, so it
           does not read it as zero, but its error grows. In a replay of stalls of 1 to 6 hours
           before the cutoff ({REPLAY}), its MAPE was 2.7&nbsp;% to 3.7&nbsp;%, against 2.6&nbsp;%
-          with complete inputs and 3.8&nbsp;% for the baseline; the backtest assumes every hour up
-          to the cutoff was published on time.{coverageNote} Compare it with the baseline and the
-          SMARD forecast.
+          with complete inputs and 3.8&nbsp;% for the baseline. {COMPLETE_INPUTS}
+          {coverageNote} Compare it with the baseline and the SMARD forecast.
         </p>
       )
     }
     return (
       <p>
-        LightGBM is shown. The backtest figures assume complete inputs and do not describe this
-        forecast. Compare it with the baseline and the SMARD forecast.
+        LightGBM is shown. {COMPLETE_INPUTS} They do not describe this forecast. Compare it with
+        the baseline and the SMARD forecast.
       </p>
     )
   }
@@ -366,8 +372,8 @@ function consequence(run: ForecastRunInfo, points: readonly ForecastPoint[]) {
       {unseen
         ? 'a lag or mean other than the load of the previous day was missing, which the model read as zero load, so the forecast is likely to come out too low in the hours concerned.'
         : 'if a lag or mean other than the load of the previous day was missing, the model read it as zero load and the forecast may come out too low.'}{' '}
-      The backtest figures assume complete inputs and do not apply to it. Compare it with the
-      baseline and the SMARD forecast.
+      {COMPLETE_INPUTS} They do not apply to it. Compare it with the baseline and the SMARD
+      forecast.
     </p>
   )
 }
