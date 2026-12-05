@@ -345,9 +345,40 @@ main {
   color: var(--color-muted);
 }
 
+/* A small dot before the data time, in the colour of the published data: the page is fed by
+   a running pipeline. It pulses slowly unless reduced motion is asked for. */
+.live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--color-tso);
+  vertical-align: 0.05em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live-dot {
+    animation: live-pulse 2.4s ease-out infinite;
+  }
+}
+
+/* Only the ring around the dot changes, so nothing moves and the text keeps its contrast. */
+@keyframes live-pulse {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-tso) 50%, transparent);
+  }
+
+  70%,
+  to {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-tso) 0%, transparent);
+  }
+}
+
 /* The place of the data time where the header shows none: as wide and high as the usual
-   line, never seen or read. */
+   line with its dot, never seen or read. */
 .freshness-pending {
+  padding-left: 16px;
   visibility: hidden;
 }
 

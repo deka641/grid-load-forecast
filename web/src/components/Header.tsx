@@ -56,7 +56,10 @@ export function Header({ freshness }: { freshness: FreshnessState }) {
           {upTo === null ? (
             <p className="freshness freshness-pending" aria-hidden="true" />
           ) : (
-            <p className="freshness">{upTo}</p>
+            <p className="freshness">
+              <span className="live-dot" aria-hidden="true" />
+              {upTo}
+            </p>
           )}
           {fallback ? <p className="freshness freshness-stale">{SNAPSHOT_FALLBACK}</p> : null}
         </div>
