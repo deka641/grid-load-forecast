@@ -9,6 +9,7 @@ The project uses [Semantic Versioning](https://semver.org/) in its 0.x form: a m
 ### Changed
 
 - The dashboard listens on `127.0.0.1:8530` instead of 8460, `make prod-check` uses port 8531 instead of 8461, and the browser tests port 8532 instead of 8471, so the stack no longer collides with other local services on the 846x ports. A `compose.override.yaml` copied from an earlier example still sets 8460: change its port to 8530 or copy the example again.
+- Runtime dependencies updated: DuckDB 2.0.1, Polars 2.2.0, NumPy 2.5.5 and holidays 0.109 (the German public holidays of 2024 to 2027 are unchanged); the dashboard builds with Vite 8.4.0.
 
 ## [0.1.5] - 2026-12-05
 
