@@ -550,6 +550,60 @@ for (const width of [1440, 390]) {
   })
 }
 
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [1440, 390]) {
+    test(`says when the newest forecast is not the current one in ${scheme} at ${String(width)} px`, async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({
+        colorScheme: scheme,
+        viewport: { width, height: 900 },
+        timezoneId: 'Europe/Berlin',
+      })
+      const page = await context.newPage()
+      const problems = watchProblems(page)
+      // Fresh load data and a successful last run, but the pipeline issued no forecast after
+      // the one for 16 Nov.
+      await mockApi(page, {
+        status: fixtures.staleForecastStatus(),
+        days: fixtures.staleForecastDays(),
+      })
+      await open(page)
+      await expect(page.locator('.headline')).toContainText('Monday 16 November')
+      const note = page.locator('.stale-forecast')
+      await expect(note).toHaveText(
+        'No forecast has been issued for the 4 days from Tue 17 Nov 2026 to Fri 20 Nov 2026. ' +
+          'The forecast shown first is the newest one, for Mon 16 Nov 2026.',
+      )
+      await expect(page.locator('.stale-banner')).toHaveCount(0)
+      // Between the headline and the day selector.
+      const headline = await page.locator('.headline').boundingBox()
+      const box = await note.boundingBox()
+      const selector = await page.locator('.day-selector').boundingBox()
+      expect((box?.y ?? 0) >= (headline?.y ?? 0) + (headline?.height ?? 0)).toBe(true)
+      expect((selector?.y ?? 0) >= (box?.y ?? 0) + (box?.height ?? 0)).toBe(true)
+      await note.screenshot({ path: join(SHOTS, `stale-forecast-${scheme}-${String(width)}.png`) })
+      // It names the newest day, so it stays as it is when another day is chosen.
+      await page.getByRole('button', { name: 'Previous day' }).click()
+      await expect(page.getByLabel('Delivery day')).toHaveValue('2026-11-15')
+      await expect(note).toContainText('the newest one, for Mon 16 Nov 2026.')
+      await expectNoSeriousAxe(page)
+      expect(problems).toEqual([])
+      await context.close()
+    })
+  }
+}
+
+test('shows no stale forecast note when the newest forecast is current', async ({ browser }) => {
+  const context = await browser.newContext({ timezoneId: 'Europe/Berlin' })
+  const page = await context.newPage()
+  await mockApi(page)
+  await open(page)
+  await expect(page.locator('.headline')).toContainText('Saturday 21 November')
+  await expect(page.locator('.stale-forecast')).toHaveCount(0)
+  await context.close()
+})
+
 for (const width of [1440, 390]) {
   test(`places Retry below the message in every notice at ${String(width)} px`, async ({
     browser,

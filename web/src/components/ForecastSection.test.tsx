@@ -24,9 +24,9 @@ function run(extra: Partial<Run>): Run {
   }
 }
 
-function serve(day: ForecastDay, days: string[] = fx.DAYS) {
+function serve(day: ForecastDay, days: string[] = fx.DAYS, status = fx.status()) {
   mockFetch({
-    '/api/v1/status': () => ({ body: fx.status() }),
+    '/api/v1/status': () => ({ body: status }),
     '/api/v1/series': () => ({ body: fx.catalog() }),
     '/api/v1/forecasts/days': () => ({ body: { days, limit: 400 } }),
     '/api/v1/forecasts': () => ({ body: day }),
@@ -354,5 +354,88 @@ describe('Day selector', () => {
     expect(screen.getByText(/^No forecast was issued/)).toHaveTextContent(
       'No forecast was issued for Sun 25 Oct 2026 and Mon 26 Oct 2026.',
     )
+  })
+})
+
+function lastForecast(day: string) {
+  return {
+    model: 'lightgbm',
+    delivery_day: day,
+    issued_at: `${day}T00:00:00+01:00`,
+  }
+}
+
+const STALE = /^No forecast has been issued for/
+
+describe('Stale forecast note', () => {
+  it('names the days without a forecast after the newest one', async () => {
+    // The pipeline stopped after the forecast for 1 Dec and ran again on the morning of 5 Dec.
+    const status = fx.status({
+      generated_at: '2026-12-05T10:00:00+01:00',
+      last_forecast: lastForecast('2026-12-01'),
+    })
+    serve(fx.forecast('2026-12-01', false), ['2026-12-01', '2026-11-30'], status)
+    renderApp()
+    const headline = await screen.findByText(/^Forecast peak for/)
+    const note = screen.getByText(STALE).closest('.notice')
+    expect(note).not.toBeNull()
+    expect(note).toHaveTextContent(
+      'No forecast has been issued for the 4 days from Wed 2 Dec 2026 to Sat 5 Dec 2026. ' +
+        'The forecast shown first is the newest one, for Tue 1 Dec 2026.',
+    )
+    expect(note).toHaveClass('notice-warn')
+    // It follows the headline and comes before the day selector.
+    const previous = screen.getByRole('button', { name: 'Previous day' })
+    if (note !== null) {
+      expect(headline.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(note.compareDocumentPosition(previous)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    }
+  })
+
+  it('is in place before the forecast arrives', async () => {
+    const status = fx.status({
+      generated_at: '2026-12-05T10:00:00+01:00',
+      last_forecast: lastForecast('2026-12-01'),
+    })
+    mockFetch({
+      '/api/v1/status': () => ({ body: status }),
+      '/api/v1/series': () => ({ body: fx.catalog() }),
+      '/api/v1/forecasts/days': () => new Promise<never>(() => undefined),
+      '/api/v1/backtest/metrics': () => ({ body: fx.backtest() }),
+      '/api/v1/actuals': (url) => ({
+        body: fx.actuals((url.searchParams.get('series') ?? '').split(',')),
+      }),
+    })
+    renderApp()
+    expect(await screen.findByText(STALE)).toBeInTheDocument()
+    expect(screen.queryByText(/^Forecast peak for/)).toBeNull()
+  })
+
+  it('names only tomorrow from 21:00 when the newest forecast is for today', async () => {
+    const status = fx.status({
+      generated_at: '2026-11-20T21:00:00+01:00',
+      last_forecast: lastForecast('2026-11-20'),
+    })
+    serve(fx.forecast('2026-11-20', false), ['2026-11-20', '2026-11-19'], status)
+    renderApp()
+    await screen.findByText(/^Forecast peak for/)
+    expect(screen.getByText(STALE).closest('.notice')).toHaveTextContent(
+      'No forecast has been issued for Sat 21 Nov 2026. ' +
+        'The forecast shown first is the newest one, for Fri 20 Nov 2026.',
+    )
+  })
+
+  it.each([
+    ['2026-11-21', '2026-11-20T14:02:00+01:00'],
+    ['2026-11-20', '2026-11-20T11:00:00+01:00'],
+    ['2026-11-20', '2026-11-20T20:59:00+01:00'],
+    ['2026-11-21', '2026-11-20T23:59:00+01:00'],
+    ['2026-11-21', '2026-11-21T00:00:00+01:00'],
+  ])('says nothing when the newest forecast, for %s, is current at %s', async (day, now) => {
+    const status = fx.status({ generated_at: now, last_forecast: lastForecast(day) })
+    serve(fx.forecast(day, false), [day, '2026-11-19'], status)
+    renderApp()
+    await screen.findByText(/^Forecast peak for/)
+    expect(screen.queryByText(STALE)).toBeNull()
   })
 })

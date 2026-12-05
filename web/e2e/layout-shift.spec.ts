@@ -81,12 +81,13 @@ async function settle(page: Page) {
   )
 }
 
-type Path = 'fresh' | 'stale' | 'first start' | 'failed status'
+type Path = 'fresh' | 'stale' | 'stale forecast' | 'first start' | 'failed status'
 
 const CASES: readonly { path: Path; timing: 'delayed' | 'instant' }[] = [
   { path: 'fresh', timing: 'delayed' },
   { path: 'fresh', timing: 'instant' },
   { path: 'stale', timing: 'delayed' },
+  { path: 'stale forecast', timing: 'delayed' },
   { path: 'first start', timing: 'delayed' },
   { path: 'failed status', timing: 'delayed' },
 ]
@@ -104,6 +105,9 @@ async function loaded(page: Page, path: Path) {
   }
   if (path === 'stale') {
     await expect(page.locator('.stale-banner')).toBeVisible()
+  }
+  if (path === 'stale forecast') {
+    await expect(page.locator('.stale-forecast')).toBeVisible()
   }
   await expect(page.locator('.headline')).toBeVisible()
   await expect(page.locator('.chart-canvas canvas')).toHaveCount(4)
@@ -202,6 +206,9 @@ for (const scheme of ['light', 'dark'] as const) {
         await mockFixtureApi(page, {
           ...(timing === 'delayed' ? { statusHold: status.promise, dataHold: data.promise } : {}),
           ...(path === 'stale' ? { status: fixtures.status(8 * 3600) } : {}),
+          ...(path === 'stale forecast'
+            ? { status: fixtures.staleForecastStatus(), days: fixtures.staleForecastDays() }
+            : {}),
           ...(path === 'first start' ? { status: fixtures.statusBeforeFirstSnapshot() } : {}),
           statusFails: path === 'failed status',
         })
@@ -215,7 +222,7 @@ for (const scheme of ['light', 'dark'] as const) {
           await page.evaluate(() => document.fonts.ready)
           await settle(page)
           status.release()
-          if (path === 'fresh' || path === 'stale') {
+          if (path === 'fresh' || path === 'stale' || path === 'stale forecast') {
             await expect(page.getByText('Loading generation data')).toBeVisible()
             await settle(page)
           }

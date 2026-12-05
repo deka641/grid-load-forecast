@@ -9,7 +9,7 @@ import type { ChartLayout } from '../charts/options'
 import type { Palette } from '../charts/palette'
 import { NOT_AVAILABLE, formatGW, formatPercent } from '../lib/format'
 import { MODELS, dayErrors, hasActuals, headlineParts } from '../lib/metrics'
-import { neighbours } from '../lib/days'
+import { daysPhrase, missingForecastDays, neighbours } from '../lib/days'
 import { hasInputGaps, loadMissingAfter, missingInputs, servedForecast } from '../lib/degraded'
 import { addDays, dayShort, offsetLabel, wallClock } from '../lib/time'
 import { KeyFigures } from './KeyFigures'
@@ -91,17 +91,30 @@ function skippedDaysNote(older: string | undefined, current: string): string | n
   if (first > last) {
     return null
   }
-  let count = 1
-  while (addDays(first, count) <= last) {
-    count += 1
+  return `No forecast was issued for ${daysPhrase(first, last)}.`
+}
+
+/**
+ * Shown while the newest forecast is older than the day due at the time of the status
+ * (see FORECAST_DUE_FROM), so the headline is not read as the forecast for today. It needs
+ * only the status, which is loaded before this section mounts, so it is in place from the
+ * first frame and nothing moves when the forecast arrives. It names the newest day, not
+ * the one shown, so it stays true when another day is chosen.
+ */
+function StaleForecastNote({ newest, now }: { newest: string | null; now: string }) {
+  if (newest === null) {
+    return null
   }
-  const days =
-    count === 1
-      ? dayShort(first)
-      : count === 2
-        ? `${dayShort(first)} and ${dayShort(last)}`
-        : `the ${String(count)} days from ${dayShort(first)} to ${dayShort(last)}`
-  return `No forecast was issued for ${days}.`
+  const missing = missingForecastDays(newest, now)
+  if (missing === null) {
+    return null
+  }
+  return (
+    <p className="notice notice-warn stale-forecast">
+      <strong>No forecast has been issued for {daysPhrase(missing.first, missing.last)}.</strong>{' '}
+      The forecast shown first is the newest one, for {dayShort(newest)}.
+    </p>
+  )
 }
 
 function DaySelector({
@@ -408,7 +421,11 @@ function ForecastView({ forecast }: { forecast: ForecastDay }) {
   )
 }
 
-export function ForecastSection() {
+/**
+ * `newest` is the delivery day of the newest forecast and `now` the time of the status
+ * response, both from the status, so the note on a missing forecast ignores the browser clock.
+ */
+export function ForecastSection({ newest, now }: { newest: string | null; now: string }) {
   // undefined: the newest day, which is the first of the day list once that is known.
   const [day, setDay] = useState<string | undefined>(undefined)
   const days = useForecastDays(true)
@@ -477,6 +494,7 @@ export function ForecastSection() {
       {hero}
       {/* With a forecast on screen, the shared notice cannot take the headline's place. */}
       {loaded && hostsNotice ? <SharedNotice /> : null}
+      <StaleForecastNote newest={newest} now={now} />
       <div className={daysFailed ? 'forecast-controls held' : 'forecast-controls'}>
         {shownDay !== undefined ? (
           <DaySelector days={list} current={shownDay} onSelect={setDay} />

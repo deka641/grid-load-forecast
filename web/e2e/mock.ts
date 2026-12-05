@@ -17,6 +17,8 @@ export interface FixtureOptions {
   backtestFails?: boolean
   /** Paths that answer 500, read on every request, so a test can heal them later. */
   failing?: Set<string>
+  /** The list of forecast days in place of the fixture list. */
+  days?: string[]
   /** Sets the model forecast of one hour of a day, in MWh. */
   peak?: { day: string; index: number; value: number }
 }
@@ -44,7 +46,7 @@ export async function mockFixtureApi(page: Page, options: FixtureOptions = {}) {
       case '/api/v1/series':
         return json(fixtures.seriesCatalog(true))
       case '/api/v1/forecasts/days':
-        return json({ days: fixtures.forecastDays(), limit: 400 })
+        return json({ days: options.days ?? fixtures.forecastDays(), limit: 400 })
       case '/api/v1/forecasts': {
         const day = url.searchParams.get('delivery_day') ?? fixtures.LATEST_DAY
         const body = fixtures.forecastDay(day)

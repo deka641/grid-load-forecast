@@ -390,3 +390,25 @@ export function status(ageSeconds = 1920) {
       'data is shown with that reservation, and price ingestion can be switched off.',
   }
 }
+
+/**
+ * The newest forecast when the pipeline stopped after issuing it and ran again on TODAY:
+ * the load is fresh and the last run succeeded, but no forecast exists for the days after.
+ */
+export const STALE_FORECAST_DAY = '2026-11-16'
+
+export function staleForecastDays(): string[] {
+  return forecastDays().filter((day) => day <= STALE_FORECAST_DAY)
+}
+
+export function staleForecastStatus() {
+  const fresh = status()
+  return {
+    ...fresh,
+    last_forecast: {
+      ...fresh.last_forecast,
+      delivery_day: STALE_FORECAST_DAY,
+      issued_at: isoLocal(Date.parse(`${addDays(STALE_FORECAST_DAY, -1)}T11:00:00Z`)),
+    },
+  }
+}
